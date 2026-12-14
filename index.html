@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>An - Trợ Lý Siêu Máy Tính</title>
+  <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <style>
@@ -280,8 +280,11 @@
     let isConversationAwake = false;
     let isAiSpeaking = false;
     let isMicActive = false;
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
     let recognition = null;
     let awakeTimer = null;
+    let interimCommitTimer = null;
+    let lastInterimText = '';
     let currentGeo = null;
     let currentWeather = null;
     let voiceEnergy = 0.08;
@@ -834,8 +837,21 @@
       draw();
     }
 
+    function commitInterimFallback() {
+      clearTimeout(interimCommitTimer);
+      const pending = lastInterimText.trim();
+      if (!pending || isAiSpeaking) return;
+      lastInterimText = '';
+      const el = document.getElementById('interimTranscript');
+      if (el) el.textContent = '';
+      if (recognition) {
+        try { recognition.stop(); } catch (e) {}
+      }
+      handleSpokenInput(pending);
+    }
+
     async function startMicAndSpeech() {
-      if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      if (!isIOS && typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -858,7 +874,7 @@
       if (!recognition) {
         recognition = new SpeechRec();
         recognition.lang = 'vi-VN';
-        recognition.continuous = true;
+        recognition.continuous = !isIOS;
         recognition.interimResults = true;
         recognition.onresult = (event) => {
           let interim = '';
@@ -869,10 +885,18 @@
             else interim += r[0].transcript;
           }
           const el = document.getElementById('interimTranscript');
-          if (el) el.textContent = interim ? `"${interim}"` : '';
           if (finalStr.trim()) {
+            clearTimeout(interimCommitTimer);
+            lastInterimText = '';
             if (el) el.textContent = '';
             handleSpokenInput(finalStr.trim());
+            return;
+          }
+          lastInterimText = interim;
+          if (el) el.textContent = interim ? `"${interim}"` : '';
+          clearTimeout(interimCommitTimer);
+          if (interim.trim()) {
+            interimCommitTimer = setTimeout(commitInterimFallback, 1300);
           }
         };
         recognition.onerror = (err) => {
@@ -882,8 +906,15 @@
           }
         };
         recognition.onend = () => {
+          if (lastInterimText.trim() && !isAiSpeaking) {
+            commitInterimFallback();
+          }
           if (isMicActive && !isAiSpeaking) {
-            try { recognition.start(); } catch (e) {}
+            setTimeout(() => {
+              if (isMicActive && !isAiSpeaking) {
+                try { recognition.start(); } catch (e) {}
+              }
+            }, 150);
           }
         };
       }
@@ -916,6 +947,13 @@
       }
 
       document.getElementById('voiceStatusPill').addEventListener('click', () => {
+        if (typeof window.speechSynthesis !== 'undefined') {
+          try {
+            const unlock = new SpeechSynthesisUtterance(' ');
+            unlock.volume = 0;
+            window.speechSynthesis.speak(unlock);
+          } catch (e) {}
+        }
         if (!isMicActive) startMicAndSpeech();
       });
 
