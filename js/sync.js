@@ -14,7 +14,17 @@ let cloudPushTimer = null;
 let isCloudSyncBusy = false;
 
 function getSupabaseBaseUrl() {
-  return (state.supabaseUrl || '').trim().replace(/\/+$/, '');
+  return (state.supabaseUrl || '').trim().replace(/\/rest\/v1\/?$/i, '').replace(/\/+$/, '');
+}
+
+function buildSupabaseHeaders(extra = {}) {
+  const key = (state.supabaseKey || '').trim();
+  const headers = { apikey: key, ...extra };
+  // New sb_publishable_ keys are not JWTs; only attach Authorization Bearer for legacy eyJ... JWT keys
+  if (key.startsWith('eyJ')) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  return headers;
 }
 
 function isCloudSyncConfigured() {
@@ -70,10 +80,7 @@ async function pullCloudState(silent = false) {
   const url = `${baseUrl}/rest/v1/${SUPABASE_TABLE}?sync_id=eq.${encodeURIComponent(syncId)}&select=payload,updated_at`;
 
   const res = await fetch(url, {
-    headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`
-    }
+    headers: buildSupabaseHeaders()
   });
   if (!res.ok) {
     const errText = `Lỗi kéo dữ liệu (${res.status})`;
@@ -135,12 +142,10 @@ async function pushCloudState(silent = false) {
 
   const res = await fetch(`${baseUrl}/rest/v1/${SUPABASE_TABLE}?on_conflict=sync_id`, {
     method: 'POST',
-    headers: {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
+    headers: buildSupabaseHeaders({
       'Content-Type': 'application/json',
       Prefer: 'resolution=merge-duplicates,return=minimal'
-    },
+    }),
     body: JSON.stringify(body)
   });
 
