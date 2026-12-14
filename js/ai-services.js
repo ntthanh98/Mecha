@@ -424,6 +424,7 @@ async function callGeminiLiveChat(userText, onTranscriptDelta) {
                   if (!gotAudio) {
                     gotAudio = true;
                     isAiSpeaking = true;
+                    if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
                     setVisualMode('speaking');
                   }
                   remainingMs = schedulePcm24kChunk(part.inlineData.data);

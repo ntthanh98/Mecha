@@ -16,6 +16,10 @@ const DEFAULT_STATE = {
   elevenApiKey: '',
   elevenVoiceId: 'EXAVITQu4vr4xnSDxMaL',
   elevenModel: 'eleven_multilingual_v2',
+  supabaseUrl: '',
+  supabaseKey: '',
+  syncId: '',
+  lastSyncAt: '',
   habits: [],
   learnings: [],
   logs: [],
@@ -94,6 +98,9 @@ function saveState() {
       state.messages = state.messages.slice(-60);
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    if (!window._isApplyingCloudSync && typeof scheduleCloudPush === 'function') {
+      scheduleCloudPush();
+    }
   } catch (e) {}
 }
 

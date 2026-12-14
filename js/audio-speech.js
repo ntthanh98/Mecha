@@ -4,6 +4,43 @@ ttsAudio.playsInline = true;
 let isAudioUnlocked = false;
 let currentAudioUrl = null;
 let liveAudioCtx = null;
+let lastAiSpokeText = '';
+let lastAiSpokeEndedAt = 0;
+
+function pauseRecognitionForSpeech() {
+  clearTimeout(interimCommitTimer);
+  lastInterimText = '';
+  const el = document.getElementById('interimTranscript');
+  if (el) el.textContent = '';
+  if (recognition) {
+    try { recognition.abort(); } catch (e) {
+      try { recognition.stop(); } catch (e2) {}
+    }
+  }
+}
+
+function resumeRecognitionAfterSpeech(delayMs = 450) {
+  lastAiSpokeEndedAt = Date.now();
+  setTimeout(() => {
+    if (isMicActive && !isAiSpeaking && !isProcessingReply && recognition) {
+      try { recognition.start(); } catch (e) {}
+    }
+  }, delayMs);
+}
+
+function isLikelyAiEcho(spoken) {
+  if (!lastAiSpokeText || Date.now() - lastAiSpokeEndedAt > 2200) return false;
+  const normSpoken = spoken.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  const normAi = lastAiSpokeText.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!normSpoken || normSpoken.length < 4) return false;
+  if (normAi.includes(normSpoken)) return true;
+  const words = normSpoken.split(' ').filter((w) => w.length > 1);
+  if (words.length >= 3) {
+    const matched = words.filter((w) => normAi.includes(w)).length;
+    if (matched / words.length >= 0.7) return true;
+  }
+  return false;
+}
 
 function ensureLiveAudioCtx() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -132,6 +169,8 @@ function speakWithBrowser(clean) {
   const voice = (state.voiceURI && window.speechSynthesis.getVoices().find((v) => v.voiceURI === state.voiceURI)) || voices[0] || null;
 
   isAiSpeaking = true;
+  lastAiSpokeText = clean;
+  pauseRecognitionForSpeech();
   setVisualMode('speaking');
 
   const u = new SpeechSynthesisUtterance(clean);
@@ -147,9 +186,7 @@ function speakWithBrowser(clean) {
     clearTimeout(window._speakSafetyTimer);
     isAiSpeaking = false;
     setVisualMode(isMicActive ? 'listening' : 'idle');
-    if (isMicActive && recognition) {
-      try { recognition.start(); } catch (e) {}
-    }
+    resumeRecognitionAfterSpeech(480);
   };
   u.onend = finishSpeak;
   u.onerror = finishSpeak;
@@ -166,9 +203,8 @@ async function speakText(text) {
     if (!clean) return;
     stopAllSpeech();
 
-    if (recognition && isMicActive) {
-      try { recognition.stop(); } catch (e) {}
-    }
+    lastAiSpokeText = clean;
+    pauseRecognitionForSpeech();
 
     const elevenKey = (state.elevenApiKey || '').trim();
     if (elevenKey) {
@@ -208,9 +244,7 @@ async function speakText(text) {
             }
             isAiSpeaking = false;
             setVisualMode(isMicActive ? 'listening' : 'idle');
-            if (isMicActive && recognition) {
-              try { recognition.start(); } catch (e) {}
-            }
+            resumeRecognitionAfterSpeech(480);
           };
           ttsAudio.onended = finishAudio;
           ttsAudio.onerror = finishAudio;
@@ -235,7 +269,7 @@ async function speakText(text) {
 function commitInterimFallback() {
   clearTimeout(interimCommitTimer);
   const pending = lastInterimText.trim();
-  if (!pending || isAiSpeaking) return;
+  if (!pending || isAiSpeaking || isProcessingReply || isLikelyAiEcho(pending)) return;
   lastInterimText = '';
   lastCommittedInterim = pending;
   lastCommittedAt = Date.now();
@@ -250,7 +284,7 @@ function commitInterimFallback() {
 async function startMicAndSpeech() {
   if (!isIOS && typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (Ctx) {
         const ctx = new Ctx();
@@ -274,6 +308,11 @@ async function startMicAndSpeech() {
     recognition.continuous = !isIOS;
     recognition.interimResults = true;
     recognition.onresult = (event) => {
+      if (isAiSpeaking || isProcessingReply) {
+        clearTimeout(interimCommitTimer);
+        lastInterimText = '';
+        return;
+      }
       consecutiveSpeechErrors = 0;
       let interim = '';
       let finalStr = '';
@@ -296,6 +335,7 @@ async function startMicAndSpeech() {
           lastCommittedInterim = '';
           return;
         }
+        if (isLikelyAiEcho(cleanFinal)) return;
         handleSpokenInput(cleanFinal);
         return;
       }
@@ -320,18 +360,18 @@ async function startMicAndSpeech() {
       }
     };
     recognition.onend = () => {
-      if (lastInterimText.trim() && !isAiSpeaking) {
+      if (lastInterimText.trim() && !isAiSpeaking && !isProcessingReply) {
         commitInterimFallback();
       }
-      if (isMicActive && !isAiSpeaking) {
+      if (isMicActive && !isAiSpeaking && !isProcessingReply) {
         setTimeout(() => {
-          if (isMicActive && !isAiSpeaking) {
+          if (isMicActive && !isAiSpeaking && !isProcessingReply) {
             try { recognition.start(); } catch (e) {
               isMicActive = false;
               setVisualMode('idle', `Chạm vào đây để bật micro gọi "${state.aiName}"`);
             }
           }
-        }, 200);
+        }, 220);
       }
     };
   }

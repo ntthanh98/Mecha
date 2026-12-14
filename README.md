@@ -38,6 +38,7 @@
 │   └── style.css          # Giao diện nền tối sci-fi và hiệu ứng
 └── js/
     ├── config.js          # Hằng số, trạng thái mặc định và hàm tiện ích
+    ├── sync.js            # Đồng bộ đám mây hai chiều qua Supabase REST API
     ├── visuals-3d.js      # Lõi 3D Three.js, hiệu ứng màu và sóng âm
     ├── audio-speech.js    # Nhận diện giọng nói (STT), ElevenLabs & Web Speech TTS
     ├── ai-services.js     # Bộ phân loại câu nói, Gemini Live WS, REST, Định vị & Thời tiết
@@ -58,6 +59,23 @@
    * *(Tùy chọn)* **OpenWeatherMap API Key** để xem thời tiết.
 
    * *(Tùy chọn)* **ElevenLabs API Key & Voice ID** để đọc giọng nói tiếng Việt tự nhiên hơn khi dùng luồng REST.
+
+## Đồng bộ đám mây (Supabase Cloud Sync)
+
+1. Tạo project miễn phí tại [Supabase](https://supabase.com/), vào **SQL Editor** và chạy lệnh sau (hoặc bấm **Copy SQL** ngay trong phần Cài đặt của ứng dụng):
+```sql
+create table if not exists an_sync_profiles (
+  sync_id text primary key,
+  payload jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+alter table an_sync_profiles enable row level security;
+drop policy if exists "Allow anon sync" on an_sync_profiles;
+create policy "Allow anon sync" on an_sync_profiles
+  for all using (true) with check (true);
+```
+2. Vào **Project Settings -> API**, sao chép **Project URL** và **anon public key**.
+3. Mở **Cài đặt** trên cả máy tính và iPhone -> dán vào mục **4. Đồng bộ đám mây**, đặt chung một **Mã đồng bộ bí mật** (ví dụ `thanh-an-2026`) rồi bấm **Đồng bộ ngay**.
 
 ## Chính sách Quyền riêng tư & Bảo mật
 

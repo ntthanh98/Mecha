@@ -61,6 +61,7 @@ async function handleSpokenInput(transcript) {
   if (learned.length > 0) showToast(`Đã ghi nhớ: ${learned[0]}`);
 
   try {
+    if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
     setVisualMode('thinking');
     const replyObj = await buildReply(text, calledName);
     const reply = replyObj.text;
@@ -83,11 +84,13 @@ async function handleSpokenInput(transcript) {
       }, 3500);
     }
     if (replyObj.spokenAlready) {
-      const waitMs = Math.max(400, (replyObj.remainingMs || 0) + 150);
+      lastAiSpokeText = reply;
+      const waitMs = Math.max(450, (replyObj.remainingMs || 0) + 200);
       clearTimeout(window._speakSafetyTimer);
       window._speakSafetyTimer = setTimeout(() => {
         isAiSpeaking = false;
         setVisualMode(isMicActive ? 'listening' : 'idle');
+        if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(450);
       }, waitMs);
     } else {
       speakText(reply);
@@ -185,6 +188,9 @@ document.addEventListener('DOMContentLoaded', () => {
   renderLearnings();
   populateVoiceDropdown();
   startMicAndSpeech();
+  if (typeof isCloudSyncConfigured === 'function' && isCloudSyncConfigured()) {
+    syncNow(true);
+  }
 
   if (typeof window.speechSynthesis !== 'undefined' && 'onvoiceschanged' in window.speechSynthesis) {
     window.speechSynthesis.onvoiceschanged = populateVoiceDropdown;
@@ -491,9 +497,35 @@ document.addEventListener('DOMContentLoaded', () => {
   const inpElevenKey = document.getElementById('inputElevenKey');
   const inpElevenVoice = document.getElementById('inputElevenVoiceId');
   const selElevenModel = document.getElementById('selectElevenModel');
+  const inpSupaUrl = document.getElementById('inputSupabaseUrl');
+  const inpSupaKey = document.getElementById('inputSupabaseKey');
+  const inpSyncId = document.getElementById('inputSyncId');
 
   rngRate.addEventListener('input', () => { document.getElementById('voiceRateValue').textContent = Number(rngRate.value).toFixed(2) + 'x'; });
   rngPitch.addEventListener('input', () => { document.getElementById('voicePitchValue').textContent = Number(rngPitch.value).toFixed(2); });
+
+  const btnCopySql = document.getElementById('btnCopySupabaseSql');
+  if (btnCopySql) {
+    btnCopySql.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(SUPABASE_SETUP_SQL);
+        showToast('Đã sao chép lệnh SQL tạo bảng Supabase!');
+      } catch (e) {
+        showToast('Không sao chép được tự động, xem lệnh SQL trong README.md.');
+      }
+    });
+  }
+
+  const btnSyncNow = document.getElementById('btnSyncNow');
+  if (btnSyncNow) {
+    btnSyncNow.addEventListener('click', async () => {
+      state.supabaseUrl = inpSupaUrl.value.trim();
+      state.supabaseKey = inpSupaKey.value.trim();
+      state.syncId = inpSyncId.value.trim();
+      saveState();
+      await syncNow(false);
+    });
+  }
 
   document.getElementById('btnTestVoice').addEventListener('click', () => {
     unlockAudioPlayback();
@@ -503,6 +535,9 @@ document.addEventListener('DOMContentLoaded', () => {
     state.elevenApiKey = inpElevenKey.value.trim();
     state.elevenVoiceId = inpElevenVoice.value.trim() || 'EXAVITQu4vr4xnSDxMaL';
     state.elevenModel = selElevenModel.value;
+    state.supabaseUrl = inpSupaUrl.value.trim();
+    state.supabaseKey = inpSupaKey.value.trim();
+    state.syncId = inpSyncId.value.trim();
     speakText(`Chào ${inpUser.value.trim() || state.userName}, hệ thống giọng nói đã sẵn sàng.`);
   });
 
@@ -521,6 +556,17 @@ document.addEventListener('DOMContentLoaded', () => {
     inpElevenKey.value = state.elevenApiKey || '';
     inpElevenVoice.value = state.elevenVoiceId || 'EXAVITQu4vr4xnSDxMaL';
     selElevenModel.value = state.elevenModel || 'eleven_multilingual_v2';
+    inpSupaUrl.value = state.supabaseUrl || '';
+    inpSupaKey.value = state.supabaseKey || '';
+    inpSyncId.value = state.syncId || '';
+    if (typeof updateSyncStatusUi === 'function') {
+      if (isCloudSyncConfigured()) {
+        const lbl = state.lastSyncAt ? `Đã đồng bộ lần cuối: ${new Date(state.lastSyncAt).toLocaleString('vi-VN')}` : 'Sẵn sàng đồng bộ đám mây.';
+        updateSyncStatusUi(lbl);
+      } else {
+        updateSyncStatusUi('Chưa cấu hình Cloud Sync.');
+      }
+    }
     document.getElementById('voiceRateValue').textContent = Number(state.voiceRate).toFixed(2) + 'x';
     document.getElementById('voicePitchValue').textContent = Number(state.voicePitch).toFixed(2);
     modal.classList.remove('hidden');
@@ -542,6 +588,9 @@ document.addEventListener('DOMContentLoaded', () => {
       elevenApiKey: inpElevenKey.value.trim(),
       elevenVoiceId: inpElevenVoice.value.trim() || 'EXAVITQu4vr4xnSDxMaL',
       elevenModel: selElevenModel.value,
+      supabaseUrl: inpSupaUrl.value.trim(),
+      supabaseKey: inpSupaKey.value.trim(),
+      syncId: inpSyncId.value.trim(),
       habits: state.habits
     });
     try {
@@ -590,6 +639,9 @@ document.addEventListener('DOMContentLoaded', () => {
         elevenApiKey: parsed.elevenApiKey || '',
         elevenVoiceId: parsed.elevenVoiceId || 'EXAVITQu4vr4xnSDxMaL',
         elevenModel: parsed.elevenModel || 'eleven_multilingual_v2',
+        supabaseUrl: parsed.supabaseUrl !== undefined ? parsed.supabaseUrl : (state.supabaseUrl || ''),
+        supabaseKey: parsed.supabaseKey !== undefined ? parsed.supabaseKey : (state.supabaseKey || ''),
+        syncId: parsed.syncId !== undefined ? parsed.syncId : (state.syncId || ''),
         habits: Array.isArray(parsed.habits) ? parsed.habits : state.habits
       };
       saveState();
@@ -606,6 +658,9 @@ document.addEventListener('DOMContentLoaded', () => {
       inpElevenKey.value = state.elevenApiKey;
       inpElevenVoice.value = state.elevenVoiceId;
       selElevenModel.value = state.elevenModel;
+      inpSupaUrl.value = state.supabaseUrl || '';
+      inpSupaKey.value = state.supabaseKey || '';
+      inpSyncId.value = state.syncId || '';
       document.getElementById('voiceRateValue').textContent = Number(state.voiceRate).toFixed(2) + 'x';
       document.getElementById('voicePitchValue').textContent = Number(state.voicePitch).toFixed(2);
       updateUiLabels();
