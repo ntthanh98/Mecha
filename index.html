@@ -23,6 +23,9 @@
       to { opacity: 1; transform: translateY(0); }
     }
     .msg-enter { animation: fadeSlideUp 0.22s ease-out forwards; }
+    @media (max-width: 640px) {
+      input, select, textarea { font-size: 16px !important; }
+    }
   </style>
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none">
@@ -90,6 +93,10 @@
       <div id="chatMessages" class="flex-1 overflow-y-auto sci-scroll space-y-2.5 p-3 sm:p-4 select-text">
         <!-- Populated by JS -->
       </div>
+      <form id="manualChatForm" class="p-2 border-t border-cyan-500/15 bg-slate-900/50 flex items-center gap-2 shrink-0">
+        <input id="manualChatInput" type="text" placeholder="Hoặc nhập tin nhắn tại đây nếu micro bị trình duyệt chặn..." class="flex-1 rounded-xl border border-cyan-500/25 bg-slate-950/80 px-3 py-1.5 text-xs text-cyan-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400" />
+        <button type="submit" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-semibold hover:bg-cyan-500/30 transition shrink-0">Gửi</button>
+      </form>
     </section>
   </main>
 
@@ -285,6 +292,7 @@
     let awakeTimer = null;
     let interimCommitTimer = null;
     let lastInterimText = '';
+    let consecutiveSpeechErrors = 0;
     let currentGeo = null;
     let currentWeather = null;
     let voiceEnergy = 0.08;
@@ -465,9 +473,11 @@
     function speakText(text) {
       if (typeof window.speechSynthesis === 'undefined') return;
       try {
-        window.speechSynthesis.cancel();
         const clean = text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim();
         if (!clean) return;
+        if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+          window.speechSynthesis.cancel();
+        }
 
         if (recognition && isMicActive) {
           try { recognition.stop(); } catch (e) {}
@@ -485,7 +495,11 @@
         u.rate = Number(state.voiceRate) || 0.96;
         u.pitch = Number(state.voicePitch) || 1.03;
 
+        let finished = false;
         const finishSpeak = () => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(window._speakSafetyTimer);
           isAiSpeaking = false;
           setVisualMode(isMicActive ? 'listening' : 'idle');
           if (isMicActive && recognition) {
@@ -494,7 +508,11 @@
         };
         u.onend = finishSpeak;
         u.onerror = finishSpeak;
-        window.speechSynthesis.speak(u);
+        clearTimeout(window._speakSafetyTimer);
+        window._speakSafetyTimer = setTimeout(finishSpeak, Math.max(4000, clean.length * 95));
+        setTimeout(() => {
+          try { window.speechSynthesis.speak(u); } catch (e) { finishSpeak(); }
+        }, isIOS ? 80 : 0);
       } catch (e) {
         isAiSpeaking = false;
       }
@@ -527,7 +545,7 @@
           navigator.geolocation.getCurrentPosition(
             (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
             () => resolve(null),
-            { timeout: 5000 }
+            { timeout: 2500, maximumAge: 300000 }
           );
         });
         if (geo) currentGeo = geo;
@@ -835,6 +853,13 @@
 
       if (animFrameId) cancelAnimationFrame(animFrameId);
       draw();
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+          if (animFrameId) { cancelAnimationFrame(animFrameId); animFrameId = null; }
+        } else if (!animFrameId) {
+          draw();
+        }
+      });
     }
 
     function commitInterimFallback() {
@@ -877,6 +902,7 @@
         recognition.continuous = !isIOS;
         recognition.interimResults = true;
         recognition.onresult = (event) => {
+          consecutiveSpeechErrors = 0;
           let interim = '';
           let finalStr = '';
           for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -900,9 +926,16 @@
           }
         };
         recognition.onerror = (err) => {
-          if (err && (err.error === 'not-allowed' || err.error === 'service-not-allowed')) {
+          const code = err && err.error ? err.error : '';
+          if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') {
             isMicActive = false;
-            setVisualMode('idle', 'Trình duyệt đang chặn micro — hãy cấp quyền hoặc mở qua HTTPS');
+            setVisualMode('idle', 'Chạm vào đây để cấp quyền micro');
+            return;
+          }
+          consecutiveSpeechErrors += 1;
+          if (isIOS && consecutiveSpeechErrors >= 3) {
+            isMicActive = false;
+            setVisualMode('idle', `Chạm vào đây để bật lại micro gọi "${state.aiName}"`);
           }
         };
         recognition.onend = () => {
@@ -912,9 +945,12 @@
           if (isMicActive && !isAiSpeaking) {
             setTimeout(() => {
               if (isMicActive && !isAiSpeaking) {
-                try { recognition.start(); } catch (e) {}
+                try { recognition.start(); } catch (e) {
+                  isMicActive = false;
+                  setVisualMode('idle', `Chạm vào đây để bật micro gọi "${state.aiName}"`);
+                }
               }
-            }, 150);
+            }, 200);
           }
         };
       }
@@ -949,12 +985,37 @@
       document.getElementById('voiceStatusPill').addEventListener('click', () => {
         if (typeof window.speechSynthesis !== 'undefined') {
           try {
+            window.speechSynthesis.cancel();
             const unlock = new SpeechSynthesisUtterance(' ');
             unlock.volume = 0;
             window.speechSynthesis.speak(unlock);
           } catch (e) {}
         }
-        if (!isMicActive) startMicAndSpeech();
+        consecutiveSpeechErrors = 0;
+        isAiSpeaking = false;
+        isConversationAwake = true;
+        refreshAwakeTimeout();
+        if (recognition) {
+          try { recognition.stop(); } catch (e) {}
+        }
+        setTimeout(() => startMicAndSpeech(), 120);
+      });
+
+      document.getElementById('manualChatInput').addEventListener('focus', () => {
+        setTimeout(() => {
+          const el = document.getElementById('chatMessages');
+          if (el) el.scrollTop = el.scrollHeight;
+        }, 300);
+      });
+
+      document.getElementById('manualChatForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('manualChatInput');
+        const val = inp.value.trim();
+        if (!val) return;
+        inp.value = '';
+        isConversationAwake = true;
+        handleSpokenInput(val);
       });
 
       const sidebar = document.getElementById('memorySidebar');
@@ -1069,8 +1130,12 @@
           } else {
             const ta = document.createElement('textarea');
             ta.value = payload;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
             document.body.appendChild(ta);
             ta.select();
+            ta.setSelectionRange(0, 99999);
             document.execCommand('copy');
             document.body.removeChild(ta);
           }
