@@ -72,6 +72,21 @@ function mergeArrayNewestFirst(localArr, remoteArr, keyFn, maxItems) {
   return typeof maxItems === 'number' ? merged.slice(0, maxItems) : merged;
 }
 
+async function readSupabaseErrorDetail(res) {
+  try {
+    const raw = await res.text();
+    if (!raw) return '';
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed.message || parsed.hint || parsed.error_description || parsed.error || raw;
+    } catch {
+      return raw;
+    }
+  } catch {
+    return '';
+  }
+}
+
 async function pullCloudState(silent = false) {
   if (!isCloudSyncConfigured()) return { ok: false, reason: 'not-configured' };
   const baseUrl = getSupabaseBaseUrl();
@@ -83,7 +98,10 @@ async function pullCloudState(silent = false) {
     headers: buildSupabaseHeaders()
   });
   if (!res.ok) {
-    const errText = `Lỗi kéo dữ liệu (${res.status})`;
+    const detail = await readSupabaseErrorDetail(res);
+    const errText = detail
+      ? `Lỗi kéo dữ liệu (${res.status}): ${detail}`
+      : `Lỗi kéo dữ liệu (${res.status})`;
     if (!silent) updateSyncStatusUi(errText, true);
     return { ok: false, error: errText };
   }
@@ -150,7 +168,10 @@ async function pushCloudState(silent = false) {
   });
 
   if (!res.ok) {
-    const errText = `Lỗi đẩy đồng bộ (${res.status})`;
+    const detail = await readSupabaseErrorDetail(res);
+    const errText = detail
+      ? `Lỗi đẩy đồng bộ (${res.status}): ${detail}`
+      : `Lỗi đẩy đồng bộ (${res.status})`;
     if (!silent) updateSyncStatusUi(errText, true);
     return { ok: false, error: errText };
   }
@@ -170,6 +191,10 @@ async function pushCloudState(silent = false) {
 async function syncNow(silent = false) {
   if (!isCloudSyncConfigured()) {
     updateSyncStatusUi('Chưa cấu hình đủ Supabase URL, Anon Key và Mã đồng bộ.');
+    return;
+  }
+  if ((state.supabaseKey || '').trim().startsWith('sb_secret_')) {
+    updateSyncStatusUi('Bạn đang dán nhầm Secret key (sb_secret_). Hãy dùng Publishable key (sb_publishable_).', true);
     return;
   }
   if (isCloudSyncBusy) return;
