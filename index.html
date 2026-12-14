@@ -9,7 +9,7 @@
   <style>
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: radial-gradient(circle at 50% 42%, #091E2C 0%, #030712 72%);
+      background: radial-gradient(circle at 50% 35%, #091E2C 0%, #030712 72%);
       color: #E2F1F8;
     }
     .sci-scroll::-webkit-scrollbar { width: 5px; }
@@ -25,16 +25,15 @@
     .msg-enter { animation: fadeSlideUp 0.22s ease-out forwards; }
   </style>
 </head>
-<body class="h-screen flex flex-col overflow-hidden select-none">
+<body class="h-[100dvh] flex flex-col overflow-hidden select-none">
 
   <!-- Top Bar -->
-  <header class="px-4 sm:px-6 py-3.5 flex items-center justify-between shrink-0 z-20 border-b border-cyan-500/15 bg-slate-950/50 backdrop-blur-md">
+  <header class="px-4 sm:px-6 py-3 flex items-center justify-between shrink-0 z-20 border-b border-cyan-500/15 bg-slate-950/50 backdrop-blur-md">
     <div class="flex items-center gap-3 min-w-0">
-      <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee] shrink-0"></span>
+      <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0 transition-colors"></span>
       <h1 id="headerAiName" class="font-bold text-cyan-100 text-base tracking-wide truncate">An</h1>
     </div>
 
-    <!-- Top-Right Corner: Memory Brain Icon & Settings Gear Icon -->
     <div class="flex items-center gap-2 shrink-0">
       <button
         id="btnOpenMemory"
@@ -57,41 +56,45 @@
     </div>
   </header>
 
-  <!-- Main Pure-Voice Sci-Fi Stage -->
-  <main class="flex-1 flex flex-col items-center justify-between overflow-hidden px-4 py-3 max-w-3xl w-full mx-auto relative">
+  <!-- Main Stage -->
+  <main class="flex-1 flex flex-col items-center overflow-hidden px-3 sm:px-5 pt-2 pb-3 max-w-3xl w-full mx-auto gap-2 min-h-0">
 
-    <!-- Center 3D Glowing Particle Orb -->
-    <div class="flex-1 w-full flex flex-col items-center justify-center min-h-0">
+    <!-- Compact 3D Orb & Waveform -->
+    <div class="w-full flex flex-col items-center justify-center shrink-0">
       <div class="relative flex items-center justify-center">
-        <canvas id="orbCanvas" width="400" height="400" class="w-72 h-72 sm:w-96 sm:h-96"></canvas>
+        <canvas id="orbCanvas" width="320" height="320" class="w-40 h-40 sm:w-56 sm:h-56"></canvas>
       </div>
 
-      <!-- Waveform Bar Directly Below Orb -->
-      <div class="w-full max-w-md -mt-2">
-        <canvas id="waveCanvas" width="460" height="64" class="w-full h-14"></canvas>
+      <div class="w-full max-w-sm -mt-2">
+        <canvas id="waveCanvas" width="420" height="48" class="w-full h-10 sm:h-12"></canvas>
       </div>
 
-      <!-- Voice Status Pill (Click to activate mic or wake) -->
       <button
         id="voiceStatusPill"
         type="button"
         class="mt-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold bg-slate-900/90 border border-cyan-500/35 text-cyan-200 cyan-glow hover:border-cyan-400 transition"
       >
-        <span id="micWaveIcon" class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+        <span id="micWaveIcon" class="w-2 h-2 rounded-full bg-slate-500"></span>
         <span id="voiceStatusText">Đang chờ tiếng gọi "An"...</span>
       </button>
 
-      <p id="interimTranscript" class="mt-1.5 text-xs text-cyan-300/70 min-h-4 italic max-w-md truncate"></p>
+      <p id="interimTranscript" class="mt-1 text-xs text-cyan-300/80 min-h-4 italic max-w-md w-full text-center truncate px-2"></p>
     </div>
 
-    <!-- Live Voice Transcript Feed (No Typing Box) -->
-    <div id="chatMessages" class="w-full max-h-44 sm:max-h-48 overflow-y-auto sci-scroll space-y-2.5 px-1 pb-1 shrink-0">
-      <!-- Populated by JS -->
-    </div>
+    <!-- Expanded Live Voice Transcript Feed -->
+    <section class="w-full flex-1 min-h-0 flex flex-col rounded-2xl border border-cyan-500/15 bg-slate-950/45 backdrop-blur-sm overflow-hidden">
+      <div class="px-3.5 py-2 border-b border-cyan-500/10 flex items-center justify-between text-[11px] text-cyan-300/70 shrink-0">
+        <span>Hội thoại trực tiếp</span>
+        <span id="awakeBadge" class="px-2 py-0.5 rounded-full bg-slate-900 border border-cyan-500/20 text-[10px]">Chế độ chờ</span>
+      </div>
+      <div id="chatMessages" class="flex-1 overflow-y-auto sci-scroll space-y-2.5 p-3 sm:p-4 select-text">
+        <!-- Populated by JS -->
+      </div>
+    </section>
   </main>
 
   <!-- Memory & Habit Drawer -->
-  <div id="memoryBackdrop" class="hidden fixed inset-0 z-30 bg-black/60 backdrop-blur-xs"></div>
+  <div id="memoryBackdrop" class="hidden fixed inset-0 z-30 bg-black/60 backdrop-blur-sm"></div>
   <aside
     id="memorySidebar"
     class="fixed inset-y-0 right-0 z-40 w-80 sm:w-96 bg-slate-950 border-l border-cyan-500/25 flex flex-col transform translate-x-full transition-transform duration-200 shadow-2xl"
@@ -121,15 +124,11 @@
     </div>
 
     <div id="panelHabits" class="flex-1 flex flex-col overflow-hidden">
-      <div id="habitsList" class="flex-1 overflow-y-auto sci-scroll p-3 space-y-2.5">
-        <!-- Populated by JS -->
-      </div>
+      <div id="habitsList" class="flex-1 overflow-y-auto sci-scroll p-3 space-y-2.5"></div>
     </div>
 
     <div id="panelLogs" class="hidden flex-1 flex flex-col overflow-hidden">
-      <div id="logsList" class="flex-1 overflow-y-auto sci-scroll p-3 space-y-2.5">
-        <!-- Populated by JS -->
-      </div>
+      <div id="logsList" class="flex-1 overflow-y-auto sci-scroll p-3 space-y-2.5"></div>
     </div>
 
     <div class="p-3 border-t border-cyan-500/20 bg-slate-900/60 shrink-0">
@@ -145,7 +144,7 @@
   </aside>
 
   <!-- Settings Modal -->
-  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-slate-950 rounded-2xl max-w-md w-full p-5 shadow-2xl border border-cyan-500/30 space-y-4 text-slate-200 max-h-[90vh] overflow-y-auto sci-scroll">
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-base text-cyan-100">Cài đặt hệ thống AI</h3>
@@ -175,11 +174,8 @@
           </select>
         </div>
 
-        <!-- Khu vực riêng: Cài đặt Gemini API -->
         <div class="pt-2 border-t border-cyan-500/15 space-y-2">
-          <div class="flex items-center justify-between">
-            <label for="inputGeminiKey" class="text-xs font-semibold text-cyan-300">1. Cài đặt Gemini API (Kiến thức &amp; Trò chuyện)</label>
-          </div>
+          <label for="inputGeminiKey" class="block text-xs font-semibold text-cyan-300">1. Cài đặt Gemini API (Kiến thức &amp; Trò chuyện thông minh)</label>
           <input id="inputGeminiKey" type="password" autocomplete="off" placeholder="Dán Gemini API Key (AIza...)" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
           <select id="selectGeminiModel" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400">
             <option value="gemini-2.5-flash">gemini-2.5-flash (Nhanh, phản hồi giọng nói mượt)</option>
@@ -187,12 +183,19 @@
           </select>
         </div>
 
-        <!-- Khu vực riêng: Cài đặt API Thời tiết -->
         <div class="pt-2 border-t border-cyan-500/15 space-y-2">
           <label for="inputWeatherKey" class="block text-xs font-semibold text-cyan-300">2. Cài đặt API Thời tiết (OpenWeatherMap)</label>
           <input id="inputWeatherKey" type="password" autocomplete="off" placeholder="Dán OpenWeatherMap API Key" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
           <input id="inputDefaultCity" type="text" placeholder="Thành phố dự phòng (ví dụ: Hanoi) nếu tắt GPS" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
-          <p class="text-[11px] text-slate-400 leading-snug">Các API Key chỉ lưu cục bộ trên trình duyệt của bạn, an toàn khi đẩy code lên GitHub.</p>
+          <p class="text-[11px] text-slate-400 leading-snug">Các API Key chỉ lưu cục bộ trên trình duyệt của thiết bị này.</p>
+          <div class="pt-1 flex items-center gap-2">
+            <button id="btnExportConfig" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-900 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-950/60 transition">Sao chép cấu hình</button>
+            <button id="btnToggleImport" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-900 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-950/60 transition">Nhập từ thiết bị khác</button>
+          </div>
+          <div id="importConfigWrap" class="hidden space-y-1.5 pt-1">
+            <textarea id="importConfigInput" rows="3" placeholder="Dán chuỗi cấu hình JSON đã sao chép vào đây..." class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-[11px] text-cyan-100 focus:outline-none focus:border-cyan-400"></textarea>
+            <button id="btnApplyImport" type="button" class="w-full py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-500/30 transition">Áp dụng cấu hình</button>
+          </div>
         </div>
 
         <div class="pt-2 border-t border-cyan-500/15 space-y-2">
@@ -278,8 +281,7 @@
     let isAiSpeaking = false;
     let isMicActive = false;
     let recognition = null;
-    let speechSessionId = 0;
-    let speechQueueTimer = null;
+    let awakeTimer = null;
     let currentGeo = null;
     let currentWeather = null;
     let voiceEnergy = 0.08;
@@ -331,6 +333,14 @@
       toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
     }
 
+    function refreshAwakeTimeout() {
+      clearTimeout(awakeTimer);
+      awakeTimer = setTimeout(() => {
+        isConversationAwake = false;
+        if (isMicActive && !isAiSpeaking) setVisualMode('listening');
+      }, 60000);
+    }
+
     function isCallingAiName(text) {
       const lower = text.toLowerCase().trim();
       const plain = stripViTones(text);
@@ -370,16 +380,21 @@
     function extractHabitsFromText(text) {
       const lower = text.toLowerCase();
       const learned = [];
-      const nameMatch = text.match(/(?:mình tên là|tôi tên là|gọi mình là)\s+([A-Za-zÀ-ỹ]+(?:\s+[A-Za-zÀ-ỹ]+)?)/i);
-      if (nameMatch && nameMatch[1]) {
-        const n = nameMatch[1].trim().replace(/[.,!?]+$/, '');
-        if (n.length >= 2 && n.length <= 25) {
-          state.userName = n;
-          if (addHabit('Tên gọi', `Tên của bạn là ${n}`)) learned.push(`Tên: ${n}`);
+      const isQuestion = /\?$/.test(text.trim()) || /\b(gì|nào|đâu|ai|sao)\b/i.test(lower);
+
+      if (!isQuestion) {
+        const nameMatch = text.match(/(?:mình tên là|tôi tên là|gọi mình là)\s+([A-Za-zÀ-ỹ]+(?:\s+[A-Za-zÀ-ỹ]+){0,2})/i);
+        if (nameMatch && nameMatch[1]) {
+          const n = nameMatch[1].trim().replace(/[.,!?]+$/, '');
+          if (n.length >= 2 && n.length <= 25) {
+            state.userName = n;
+            if (addHabit('Tên gọi', `Tên của bạn là ${n}`)) learned.push(`Tên: ${n}`);
+          }
         }
       }
-      const likeMatch = text.match(/(?:mình thích|tôi thích|rất thích|hay uống|thích uống|thích ăn|ghiền|mê)\s+([^.,;!?]+)/i);
-      if (likeMatch && likeMatch[1]) {
+
+      const likeMatch = text.match(/(?:mình thích|tôi thích|rất thích|hay uống|thích uống|thích ăn|ghiền|mê)\s+([^.,;!?]+?)(?=\s+(?:nhưng|mà|vì|nên|rồi)\b|[.,;!?]|$)/i);
+      if (!isQuestion && likeMatch && likeMatch[1]) {
         const item = likeMatch[1].trim();
         if (item.length >= 3 && item.length <= 60 && addHabit('Sở thích', `Thích ${item}`)) learned.push(`Thích ${item}`);
       }
@@ -395,18 +410,31 @@
     function setVisualMode(mode, customText) {
       const statusText = document.getElementById('voiceStatusText');
       const dot = document.getElementById('micWaveIcon');
+      const headerDot = document.getElementById('statusDot');
+      const awakeBadge = document.getElementById('awakeBadge');
+
+      if (awakeBadge) {
+        awakeBadge.textContent = isConversationAwake ? 'Đang trò chuyện' : 'Chế độ chờ';
+        awakeBadge.className = isConversationAwake
+          ? 'px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px]'
+          : 'px-2 py-0.5 rounded-full bg-slate-900 border border-cyan-500/20 text-slate-400 text-[10px]';
+      }
+
       if (!statusText || !dot) return;
       if (mode === 'speaking') {
         targetEnergy = 0.72;
         dot.className = 'w-2 h-2 rounded-full bg-cyan-300 animate-ping';
+        if (headerDot) headerDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-300 shadow-[0_0_12px_#67e8f9] shrink-0 transition-colors';
         statusText.textContent = customText || `${state.aiName} đang trả lời...`;
       } else if (mode === 'listening') {
         targetEnergy = 0.22;
         dot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
+        if (headerDot) headerDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee] shrink-0 transition-colors';
         statusText.textContent = customText || (isConversationAwake ? `Đang nghe ${state.userName}...` : `Đang chờ tiếng gọi "${state.aiName}"...`);
       } else {
         targetEnergy = 0.08;
         dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        if (headerDot) headerDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0 transition-colors';
         statusText.textContent = customText || `Chạm để bật micro gọi "${state.aiName}"`;
       }
     }
@@ -434,44 +462,41 @@
     function speakText(text) {
       if (typeof window.speechSynthesis === 'undefined') return;
       try {
-        speechSessionId += 1;
-        const sid = speechSessionId;
-        clearTimeout(speechQueueTimer);
         window.speechSynthesis.cancel();
-
         const clean = text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim();
         if (!clean) return;
 
-        const chunks = clean.split(/(?<=[.!?…])\s+|\n+/).map((c) => c.trim()).filter(Boolean);
+        if (recognition && isMicActive) {
+          try { recognition.stop(); } catch (e) {}
+        }
+
         const voices = getRankedVietnameseVoices();
         const voice = (state.voiceURI && window.speechSynthesis.getVoices().find((v) => v.voiceURI === state.voiceURI)) || voices[0] || null;
 
         isAiSpeaking = true;
         setVisualMode('speaking');
-        let idx = 0;
 
-        const next = () => {
-          if (sid !== speechSessionId || idx >= chunks.length) {
-            isAiSpeaking = false;
-            setVisualMode(isMicActive ? 'listening' : 'idle');
-            return;
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = voice ? voice.lang : 'vi-VN';
+        if (voice) u.voice = voice;
+        u.rate = Number(state.voiceRate) || 0.96;
+        u.pitch = Number(state.voicePitch) || 1.03;
+
+        const finishSpeak = () => {
+          isAiSpeaking = false;
+          setVisualMode(isMicActive ? 'listening' : 'idle');
+          if (isMicActive && recognition) {
+            try { recognition.start(); } catch (e) {}
           }
-          const u = new SpeechSynthesisUtterance(chunks[idx++]);
-          u.lang = voice ? voice.lang : 'vi-VN';
-          if (voice) u.voice = voice;
-          u.rate = Number(state.voiceRate) || 0.96;
-          u.pitch = Number(state.voicePitch) || 1.03;
-          u.onend = () => { speechQueueTimer = setTimeout(next, 200); };
-          u.onerror = () => { speechQueueTimer = setTimeout(next, 120); };
-          window.speechSynthesis.speak(u);
         };
-        next();
+        u.onend = finishSpeak;
+        u.onerror = finishSpeak;
+        window.speechSynthesis.speak(u);
       } catch (e) {
         isAiSpeaking = false;
       }
     }
 
-    // --- 1. MODULE API THỜI TIẾT & ĐỊNH VỊ (OpenWeatherMap) ---
     async function fetchOpenWeatherByCoordsOrCity(geo) {
       const key = (state.weatherApiKey || '').trim();
       if (!key) return null;
@@ -480,7 +505,7 @@
         : `q=${encodeURIComponent((state.defaultCity || 'Hanoi').trim())}`;
       try {
         const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?${query}&appid=${encodeURIComponent(key)}&units=metric&lang=vi`);
-        if (!res.ok) return null;
+        if (!res.ok) return { error: `Lỗi OpenWeatherMap (${res.status})` };
         const data = await res.json();
         return {
           city: data.name || state.defaultCity || 'Khu vực của bạn',
@@ -489,7 +514,7 @@
           description: data.weather && data.weather[0] ? data.weather[0].description : ''
         };
       } catch (e) {
-        return null;
+        return { error: 'Không kết nối được dịch vụ thời tiết.' };
       }
     }
 
@@ -505,14 +530,14 @@
         if (geo) currentGeo = geo;
       }
       const w = await fetchOpenWeatherByCoordsOrCity(currentGeo);
-      if (w) currentWeather = w;
-      return currentWeather;
+      if (w && !w.error) currentWeather = w;
+      return w;
     }
 
-    // --- 2. MODULE GEMINI API (Tra cứu kiến thức & Trò chuyện sâu) ---
     async function callGeminiApi(userText) {
       const key = (state.geminiApiKey || '').trim();
-      if (!key) return null;
+      if (!key) return { hasKey: false, text: null, error: null };
+
       const model = state.geminiModel || 'gemini-2.5-flash';
       const habitsText = state.habits.length > 0
         ? state.habits.slice(0, 12).map((h) => h.content).join('; ')
@@ -520,12 +545,22 @@
       const weatherText = currentWeather
         ? `${currentWeather.city}, ${Math.round(currentWeather.temp)}°C, ${currentWeather.description}`
         : 'Chưa có dữ liệu thời tiết';
+      const nowStr = new Date().toLocaleString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const styleLabel = PERSONALITY_LABELS[state.personality] || PERSONALITY_LABELS.warm;
 
       const systemPrompt =
-        `Bạn tên là ${state.aiName}, nói chuyện tự nhiên như hai người thật. ` +
-        `Người dùng tên là ${state.userName}. Phong cách: ${state.personality}. ` +
-        `Thói quen đã học: ${habitsText}. Thời tiết hiện tại: ${weatherText}. ` +
-        `Trả lời ngắn gọn (2-4 câu), dễ nghe khi đọc thành tiếng, không dùng ký tự markdown.`;
+        `Bạn tên là ${state.aiName}, nói chuyện tự nhiên, thông minh và có chiều sâu như người bạn đồng hành thực thụ. ` +
+        `Người dùng tên là ${state.userName}. Phong cách giao tiếp: ${styleLabel}. Thời gian hiện tại: ${nowStr}. ` +
+        `Thói quen đã học của người dùng: ${habitsText}. Thời tiết hiện tại: ${weatherText}. ` +
+        `Hãy trả lời trực diện, mạch lạc (2-4 câu), dễ nghe khi đọc thành tiếng, không dùng ký tự markdown.`;
+
+      const historyContents = state.messages.slice(-10).map((m) => ({
+        role: m.role === 'user' ? 'user' : 'model',
+        parts: [{ text: m.text }]
+      }));
+      if (historyContents.length === 0 || historyContents[historyContents.length - 1].parts[0].text !== userText) {
+        historyContents.push({ role: 'user', parts: [{ text: userText }] });
+      }
 
       try {
         const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
@@ -534,15 +569,18 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             system_instruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: 'user', parts: [{ text: userText }] }]
+            contents: historyContents
           })
         });
-        if (!res.ok) return null;
+        if (!res.ok) {
+          return { hasKey: true, text: null, error: `Gemini API báo lỗi mã ${res.status}. Bạn kiểm tra lại API Key hoặc hạn mức nhé.` };
+        }
         const data = await res.json();
         const parts = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
-        return parts ? parts.map((p) => p.text || '').join('').trim() : null;
+        const text = parts ? parts.map((p) => p.text || '').join('').trim() : '';
+        return { hasKey: true, text: text || null, error: text ? null : 'Gemini chưa trả về nội dung.' };
       } catch (e) {
-        return null;
+        return { hasKey: true, text: null, error: 'Không kết nối được với Gemini API lúc này.' };
       }
     }
 
@@ -552,19 +590,20 @@
       const user = state.userName;
 
       if (lower.includes('thời tiết') || lower.includes('vị trí') || lower.includes('ở đâu')) {
-        await requestGeoAndWeather();
-        if (currentWeather && currentWeather.temp !== null) {
-          return `Hiện tại ở ${currentWeather.city} đang khoảng ${Math.round(currentWeather.temp)} độ C, trời ${currentWeather.description}, độ ẩm ${currentWeather.humidity} phần trăm.`;
+        const w = await requestGeoAndWeather();
+        if (w && !w.error && w.temp !== null) {
+          return `Hiện tại ở ${w.city} đang khoảng ${Math.round(w.temp)} độ C, trời ${w.description}, độ ẩm ${w.humidity} phần trăm.`;
         }
+        if (w && w.error) return w.error;
         if (!(state.weatherApiKey || '').trim()) {
           return 'Bạn hãy mở Cài đặt và nhập API Key của OpenWeatherMap để mình xem thời tiết và vị trí cho bạn nhé.';
         }
       }
 
-      const geminiReply = await callGeminiApi(userText);
-      if (geminiReply) return geminiReply;
+      const gem = await callGeminiApi(userText);
+      if (gem.text) return gem.text;
+      if (gem.hasKey && gem.error) return gem.error;
 
-      // Local fallback when Gemini API Key is not set yet
       if (calledName) {
         const w = currentWeather && currentWeather.temp !== null ? ` Ở ${currentWeather.city} đang ${Math.round(currentWeather.temp)} độ.` : '';
         return `${getTimeGreeting()} ${user}! ${ai} đang nghe đây.${w} Bạn muốn hỏi kiến thức, xem thời tiết hay tâm sự gì nào?`;
@@ -582,7 +621,39 @@
       if (lower.includes('buồn') || lower.includes('mệt') || lower.includes('tâm sự')) {
         return `Nghe ${user} nói vậy ${ai} thương quá. Cứ kể hết ra đây, ${ai} đang ngồi lắng nghe bạn đây.`;
       }
-      return `${ai} đã nghe rõ rồi ${user}. Bạn có thể nhập Gemini API Key trong phần Cài đặt để mình tra cứu kiến thức sâu hơn nhé.`;
+      return `${ai} đã nghe rõ rồi ${user}. Bạn hãy nhập Gemini API Key trong phần Cài đặt để mình trò chuyện thông minh và nhớ ngữ cảnh sâu hơn nhé.`;
+    }
+
+    function createMessageNode(m) {
+      const wrap = document.createElement('div');
+      if (m.role === 'user') {
+        wrap.className = 'flex justify-end msg-enter';
+        wrap.innerHTML = `<div class="max-w-[85%] bg-cyan-500/20 border border-cyan-400/35 text-cyan-50 rounded-2xl rounded-br-sm px-3.5 py-2 text-xs sm:text-sm leading-relaxed">${escapeHtml(m.text)}</div>`;
+      } else {
+        wrap.className = 'flex justify-start msg-enter';
+        wrap.innerHTML = `<div class="max-w-[88%] bg-slate-900/90 border border-cyan-500/20 text-slate-100 rounded-2xl rounded-bl-sm px-3.5 py-2 text-xs sm:text-sm leading-relaxed">${escapeHtml(m.text)}${m.learnedTag ? `<div class="mt-1 text-[10px] text-amber-300">✨ Đã học: ${escapeHtml(m.learnedTag)}</div>` : ''}</div>`;
+      }
+      return wrap;
+    }
+
+    function appendMessage(m) {
+      const el = document.getElementById('chatMessages');
+      if (!el) return;
+      if (state.messages.length === 1) el.innerHTML = '';
+      el.appendChild(createMessageNode(m));
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    }
+
+    function renderMessages() {
+      const el = document.getElementById('chatMessages');
+      if (!el) return;
+      if (state.messages.length === 0) {
+        el.innerHTML = `<p class="text-center text-xs text-cyan-300/60 py-6">Hãy cất tiếng gọi <strong class="text-cyan-300">"${escapeHtml(state.aiName)} ơi"</strong> để bắt đầu trò chuyện.</p>`;
+        return;
+      }
+      el.innerHTML = '';
+      state.messages.forEach((m) => el.appendChild(createMessageNode(m)));
+      el.scrollTop = el.scrollHeight;
     }
 
     async function handleSpokenInput(transcript) {
@@ -593,40 +664,29 @@
       if (calledName) isConversationAwake = true;
       if (!isConversationAwake && !calledName) return;
 
-      state.messages.push({ id: 'u_' + Date.now(), role: 'user', text, time: new Date().toISOString() });
+      refreshAwakeTimeout();
+      setVisualMode('listening');
+
+      const userMsg = { id: 'u_' + Date.now(), role: 'user', text, time: new Date().toISOString() };
+      state.messages.push(userMsg);
       const learned = extractHabitsFromText(text);
       saveState();
-      renderMessages();
+      appendMessage(userMsg);
 
       if (learned.length > 0) showToast(`Đã học thói quen: ${learned[0]}`);
 
       const reply = await buildReply(text, calledName);
-      state.messages.push({
+      const aiMsg = {
         id: 'a_' + Date.now(),
         role: 'ai',
         text: reply,
         learnedTag: learned.join(', ') || null,
         time: new Date().toISOString()
-      });
+      };
+      state.messages.push(aiMsg);
       saveState();
-      renderMessages();
+      appendMessage(aiMsg);
       speakText(reply);
-    }
-
-    function renderMessages() {
-      const el = document.getElementById('chatMessages');
-      if (!el) return;
-      if (state.messages.length === 0) {
-        el.innerHTML = `<p class="text-center text-xs text-cyan-300/60 py-2">Hãy cất tiếng gọi <strong class="text-cyan-300">"${escapeHtml(state.aiName)} ơi"</strong> để đánh thức AI.</p>`;
-        return;
-      }
-      el.innerHTML = state.messages.map((m) => {
-        if (m.role === 'user') {
-          return `<div class="flex justify-end msg-enter"><div class="max-w-[80%] bg-cyan-500/20 border border-cyan-400/35 text-cyan-50 rounded-2xl rounded-br-sm px-3.5 py-2 text-xs sm:text-sm">${escapeHtml(m.text)}</div></div>`;
-        }
-        return `<div class="flex justify-start msg-enter"><div class="max-w-[85%] bg-slate-900/90 border border-cyan-500/20 text-slate-100 rounded-2xl rounded-bl-sm px-3.5 py-2 text-xs sm:text-sm">${escapeHtml(m.text)}${m.learnedTag ? `<div class="mt-1 text-[10px] text-amber-300">✨ Đã học: ${escapeHtml(m.learnedTag)}</div>` : ''}</div></div>`;
-      }).join('');
-      el.scrollTop = el.scrollHeight;
     }
 
     function renderHabits() {
@@ -644,7 +704,7 @@
             <span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-500/15 text-cyan-300 mb-1">${escapeHtml(h.category)}</span>
             <p class="text-xs text-slate-200">${escapeHtml(h.content)}</p>
           </div>
-          <button type="button" data-del-habit="${h.id}" class="text-slate-500 hover:text-rose-400 p-1"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          <button type="button" title="Xóa thói quen" data-del-habit="${h.id}" class="text-slate-500 hover:text-rose-400 p-1 cursor-pointer"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
         </div>
       `).join('');
       if (window.lucide) window.lucide.createIcons();
@@ -666,7 +726,6 @@
       `).join('');
     }
 
-    // 3D Particle Sphere + Voice-Reactive Waveform Engine
     function initSciFiVisuals() {
       const orbCanvas = document.getElementById('orbCanvas');
       const waveCanvas = document.getElementById('waveCanvas');
@@ -674,7 +733,7 @@
       const oCtx = orbCanvas.getContext('2d');
       const wCtx = waveCanvas.getContext('2d');
 
-      const COUNT = 180;
+      const COUNT = 150;
       const particles = [];
       for (let i = 0; i < COUNT; i++) {
         const phi = Math.acos(1 - (2 * (i + 0.5)) / COUNT);
@@ -686,7 +745,6 @@
       function draw() {
         t += 0.018;
 
-        // Read live mic audio energy if available, otherwise smoothly animate speaking/listening energy
         if (audioAnalyser && freqData && !isAiSpeaking && isMicActive) {
           audioAnalyser.getByteFrequencyData(freqData);
           let sum = 0;
@@ -698,38 +756,38 @@
         }
         voiceEnergy += (targetEnergy - voiceEnergy) * 0.14;
 
-        // 1. Draw Rotating Connected Particle Orb
         const ow = orbCanvas.width;
         const oh = orbCanvas.height;
         oCtx.clearRect(0, 0, ow, oh);
         const cx = ow / 2;
         const cy = oh / 2;
-        const baseRadius = 118 + voiceEnergy * 40;
+        const baseRadius = 92 + voiceEnergy * 30;
 
         const projected = [];
         for (let i = 0; i < COUNT; i++) {
           const p = particles[i];
           const rotTheta = p.theta + t * 0.65;
-          const r = baseRadius + Math.sin(t * 3 + p.phase) * (3 + voiceEnergy * 12);
+          const r = baseRadius + Math.sin(t * 3 + p.phase) * (2.5 + voiceEnergy * 10);
           const x = r * Math.sin(p.phi) * Math.cos(rotTheta);
           const y = r * Math.cos(p.phi);
           const z = r * Math.sin(p.phi) * Math.sin(rotTheta);
-          const scale = 340 / (340 - z);
+          const scale = 300 / (300 - z);
           projected.push({ sx: cx + x * scale, sy: cy + y * scale, z, scale });
         }
 
-        // Connect nearby front particles with glowing cyan filaments
+        const front = projected.filter((p) => p.z > -30);
         oCtx.lineWidth = 0.7;
-        for (let i = 0; i < COUNT; i++) {
-          const a = projected[i];
-          if (a.z < -40) continue;
-          for (let j = i + 1; j < Math.min(COUNT, i + 10); j++) {
-            const b = projected[j];
+        for (let i = 0; i < front.length; i++) {
+          const a = front[i];
+          let links = 0;
+          for (let j = i + 1; j < front.length && links < 3; j++) {
+            const b = front[j];
             const dx = a.sx - b.sx;
             const dy = a.sy - b.sy;
             const dist = dx * dx + dy * dy;
-            if (dist < 2200) {
-              oCtx.strokeStyle = `rgba(34, 211, 238, ${0.22 * (1 - dist / 2200) + voiceEnergy * 0.15})`;
+            if (dist < 1700) {
+              links++;
+              oCtx.strokeStyle = `rgba(34, 211, 238, ${0.22 * (1 - dist / 1700) + voiceEnergy * 0.14})`;
               oCtx.beginPath();
               oCtx.moveTo(a.sx, a.sy);
               oCtx.lineTo(b.sx, b.sy);
@@ -738,18 +796,16 @@
           }
         }
 
-        // Draw glowing dots
         for (let i = 0; i < COUNT; i++) {
           const pt = projected[i];
-          const alpha = Math.max(0.2, Math.min(1, (pt.z + 110) / 210));
-          const dotSize = Math.max(0.65, pt.scale * (1.0 + voiceEnergy * 0.7));
+          const alpha = Math.max(0.2, Math.min(1, (pt.z + 100) / 190));
+          const dotSize = Math.max(0.65, pt.scale * (0.95 + voiceEnergy * 0.6));
           oCtx.fillStyle = `rgba(103, 232, 249, ${alpha})`;
           oCtx.beginPath();
           oCtx.arc(pt.sx, pt.sy, dotSize, 0, Math.PI * 2);
           oCtx.fill();
         }
 
-        // 2. Draw Voice-Reactive Waveform Below
         const ww = waveCanvas.width;
         const wh = waveCanvas.height;
         wCtx.clearRect(0, 0, ww, wh);
@@ -757,13 +813,13 @@
 
         for (let layer = 0; layer < 2; layer++) {
           wCtx.beginPath();
-          wCtx.lineWidth = layer === 0 ? 2.2 : 1.1;
+          wCtx.lineWidth = layer === 0 ? 2 : 1;
           wCtx.strokeStyle = layer === 0 ? 'rgba(34, 211, 238, 0.92)' : 'rgba(56, 189, 248, 0.4)';
           for (let x = 0; x <= ww; x += 4) {
             const normX = (x / ww) * 2 - 1;
             const envelope = Math.exp(-normX * normX * 3.2);
             const freq = layer === 0 ? 0.045 : 0.075;
-            const amp = (4 + voiceEnergy * 24) * envelope;
+            const amp = (3 + voiceEnergy * 18) * envelope;
             const y = midY + Math.sin(x * freq + t * (layer === 0 ? 5.5 : -4.2)) * amp;
             if (x === 0) wCtx.moveTo(x, y);
             else wCtx.lineTo(x, y);
@@ -779,7 +835,6 @@
     }
 
     async function startMicAndSpeech() {
-      // Optional Web Audio analyser for live mic waveform
       if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -823,7 +878,7 @@
         recognition.onerror = (err) => {
           if (err && (err.error === 'not-allowed' || err.error === 'service-not-allowed')) {
             isMicActive = false;
-            setVisualMode('idle', 'Micro bị chặn ở khung xem thử — hãy chạy qua backend Python');
+            setVisualMode('idle', 'Trình duyệt đang chặn micro — hãy cấp quyền hoặc mở qua HTTPS');
           }
         };
         recognition.onend = () => {
@@ -864,7 +919,6 @@
         if (!isMicActive) startMicAndSpeech();
       });
 
-      // Memory Drawer
       const sidebar = document.getElementById('memorySidebar');
       const backdrop = document.getElementById('memoryBackdrop');
       const closeMem = () => { sidebar.classList.add('translate-x-full'); backdrop.classList.add('hidden'); };
@@ -875,7 +929,6 @@
       document.getElementById('btnCloseMemory').addEventListener('click', closeMem);
       backdrop.addEventListener('click', closeMem);
 
-      // Tabs
       const tabH = document.getElementById('tabHabits');
       const tabL = document.getElementById('tabLogs');
       const panH = document.getElementById('panelHabits');
@@ -910,13 +963,14 @@
         });
         state.messages = [];
         isConversationAwake = false;
+        clearTimeout(awakeTimer);
         saveState();
         renderLogs();
         renderMessages();
+        updateUiLabels();
         showToast('Đã lưu nhật ký trò chuyện.');
       });
 
-      // Settings Modal
       const modal = document.getElementById('settingsModal');
       const inpAi = document.getElementById('inputAiName');
       const inpUser = document.getElementById('inputUserName');
@@ -951,9 +1005,90 @@
         selVoice.value = state.voiceURI || '';
         rngRate.value = state.voiceRate;
         rngPitch.value = state.voicePitch;
+        document.getElementById('voiceRateValue').textContent = Number(state.voiceRate).toFixed(2) + 'x';
+        document.getElementById('voicePitchValue').textContent = Number(state.voicePitch).toFixed(2);
         modal.classList.remove('hidden');
       });
       document.getElementById('btnCloseSettings').addEventListener('click', () => modal.classList.add('hidden'));
+
+      document.getElementById('btnExportConfig').addEventListener('click', async () => {
+        const payload = JSON.stringify({
+          aiName: inpAi.value.trim() || state.aiName,
+          userName: inpUser.value.trim() || state.userName,
+          personality: selPers.value,
+          geminiApiKey: inpGemKey.value.trim(),
+          geminiModel: selGemModel.value,
+          weatherApiKey: inpWeatherKey.value.trim(),
+          defaultCity: inpDefCity.value.trim() || 'Hanoi',
+          voiceURI: selVoice.value,
+          voiceRate: Number(rngRate.value),
+          voicePitch: Number(rngPitch.value),
+          habits: state.habits
+        });
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(payload);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = payload;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          showToast('Đã sao chép cấu hình để dán sang thiết bị khác.');
+        } catch (e) {
+          showToast('Không thể tự sao chép, hãy kiểm tra quyền clipboard.');
+        }
+      });
+
+      const importWrap = document.getElementById('importConfigWrap');
+      const importInput = document.getElementById('importConfigInput');
+      document.getElementById('btnToggleImport').addEventListener('click', () => {
+        importWrap.classList.toggle('hidden');
+      });
+
+      document.getElementById('btnApplyImport').addEventListener('click', () => {
+        try {
+          const parsed = JSON.parse(importInput.value.trim());
+          if (!parsed || typeof parsed !== 'object') throw new Error('Invalid');
+          state = {
+            ...state,
+            aiName: parsed.aiName || state.aiName,
+            userName: parsed.userName || state.userName,
+            personality: parsed.personality || state.personality,
+            geminiApiKey: parsed.geminiApiKey || '',
+            geminiModel: parsed.geminiModel || state.geminiModel,
+            weatherApiKey: parsed.weatherApiKey || '',
+            defaultCity: parsed.defaultCity || state.defaultCity,
+            voiceURI: parsed.voiceURI || '',
+            voiceRate: Number(parsed.voiceRate) || 0.96,
+            voicePitch: Number(parsed.voicePitch) || 1.03,
+            habits: Array.isArray(parsed.habits) ? parsed.habits : state.habits
+          };
+          saveState();
+          inpAi.value = state.aiName;
+          inpUser.value = state.userName;
+          selPers.value = state.personality;
+          inpGemKey.value = state.geminiApiKey;
+          selGemModel.value = state.geminiModel;
+          inpWeatherKey.value = state.weatherApiKey;
+          inpDefCity.value = state.defaultCity;
+          selVoice.value = state.voiceURI;
+          rngRate.value = state.voiceRate;
+          rngPitch.value = state.voicePitch;
+          document.getElementById('voiceRateValue').textContent = Number(state.voiceRate).toFixed(2) + 'x';
+          document.getElementById('voicePitchValue').textContent = Number(state.voicePitch).toFixed(2);
+          updateUiLabels();
+          renderHabits();
+          renderMessages();
+          importInput.value = '';
+          importWrap.classList.add('hidden');
+          showToast('Đã nhập cấu hình thành công.');
+        } catch (e) {
+          showToast('Chuỗi cấu hình JSON không hợp lệ.');
+        }
+      });
       document.getElementById('btnSaveSettings').addEventListener('click', () => {
         state.aiName = inpAi.value.trim() || 'An';
         state.userName = inpUser.value.trim() || 'Bạn';
@@ -985,6 +1120,7 @@
         btnReset.textContent = 'Xóa toàn bộ trí nhớ';
         state = { ...DEFAULT_STATE };
         isConversationAwake = false;
+        clearTimeout(awakeTimer);
         saveState();
         updateUiLabels();
         renderHabits();
