@@ -1,0 +1,346 @@
+// Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
+
+ttsAudio.playsInline = true;
+let isAudioUnlocked = false;
+let currentAudioUrl = null;
+let liveAudioCtx = null;
+
+function ensureLiveAudioCtx() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  if (!liveAudioCtx) {
+    liveAudioCtx = new Ctx();
+  }
+  if (liveAudioCtx.state === 'suspended') {
+    liveAudioCtx.resume().catch(() => {});
+  }
+  return liveAudioCtx;
+}
+
+function unlockAudioPlayback() {
+  ensureLiveAudioCtx();
+  if (typeof window.speechSynthesis !== 'undefined') {
+    try {
+      const unlock = new SpeechSynthesisUtterance(' ');
+      unlock.volume = 0;
+      window.speechSynthesis.speak(unlock);
+    } catch (e) {}
+  }
+  if (!isAudioUnlocked) {
+    try {
+      ttsAudio.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+      const p = ttsAudio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => { isAudioUnlocked = true; }).catch(() => {});
+      } else {
+        isAudioUnlocked = true;
+      }
+    } catch (e) {}
+  }
+}
+
+function refreshAwakeTimeout() {
+  clearTimeout(awakeTimer);
+  if (manualMicMode) return;
+  awakeTimer = setTimeout(() => {
+    if (manualMicMode) return;
+    isConversationAwake = false;
+    if (isMicActive && !isAiSpeaking) setVisualMode('listening');
+  }, 60000);
+}
+
+function isCallingAiName(text) {
+  const lower = text.toLowerCase().trim();
+  const plain = stripViTones(text);
+  const aiLower = state.aiName.toLowerCase().trim();
+  const aiPlain = stripViTones(state.aiName);
+  if (
+    lower === aiLower ||
+    lower.includes(`${aiLower} ơi`) ||
+    lower.includes(`chào ${aiLower}`) ||
+    lower.includes(`này ${aiLower}`) ||
+    lower.includes(`alo ${aiLower}`) ||
+    lower.startsWith(`${aiLower} `) ||
+    plain.includes(`${aiPlain} oi`) ||
+    plain.includes(`chao ${aiPlain}`)
+  ) return true;
+  if (aiPlain === 'an') {
+    return plain === 'an' || plain === 'anh' || plain.includes('anh oi') || plain.includes('an oi');
+  }
+  return false;
+}
+
+
+function getRankedVietnameseVoices() {
+  if (typeof window.speechSynthesis === 'undefined') return [];
+  const voices = window.speechSynthesis.getVoices() || [];
+  return voices
+    .filter((v) => v.lang && v.lang.toLowerCase().startsWith('vi'))
+    .sort((a, b) => {
+      const s = (v) => ((/natural|online/i.test(v.name) ? 50 : 0) + (/hoaimy|namminh/i.test(v.name) ? 30 : 0) + (/google/i.test(v.name) ? 20 : 0));
+      return s(b) - s(a);
+    });
+}
+
+function populateVoiceDropdown() {
+  const sel = document.getElementById('selectVoice');
+  if (!sel) return;
+  const list = getRankedVietnameseVoices();
+  sel.innerHTML = '<option value="">Tự động chọn giọng tự nhiên nhất</option>' +
+    list.map((v) => `<option value="${escapeHtml(v.voiceURI)}">${escapeHtml(v.name)}</option>`).join('');
+  sel.value = state.voiceURI || '';
+}
+
+let liveActiveSources = [];
+let liveNextPlayTime = 0;
+
+function stopLiveAudioQueue() {
+  liveActiveSources.forEach((src) => {
+    try { src.stop(); } catch (e) {}
+  });
+  liveActiveSources = [];
+  if (liveAudioCtx) {
+    liveNextPlayTime = liveAudioCtx.currentTime;
+  }
+}
+
+function stopAllSpeech() {
+  clearTimeout(window._speakSafetyTimer);
+  stopLiveAudioQueue();
+  if (typeof window.speechSynthesis !== 'undefined' && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+  }
+  try {
+    ttsAudio.pause();
+    ttsAudio.onended = null;
+    ttsAudio.onerror = null;
+  } catch (e) {}
+  if (currentAudioUrl) {
+    URL.revokeObjectURL(currentAudioUrl);
+    currentAudioUrl = null;
+  }
+  isAiSpeaking = false;
+}
+
+function speakWithBrowser(clean) {
+  if (typeof window.speechSynthesis === 'undefined') {
+    isAiSpeaking = false;
+    setVisualMode(isMicActive ? 'listening' : 'idle');
+    return;
+  }
+  const voices = getRankedVietnameseVoices();
+  const voice = (state.voiceURI && window.speechSynthesis.getVoices().find((v) => v.voiceURI === state.voiceURI)) || voices[0] || null;
+
+  isAiSpeaking = true;
+  setVisualMode('speaking');
+
+  const u = new SpeechSynthesisUtterance(clean);
+  u.lang = voice ? voice.lang : 'vi-VN';
+  if (voice) u.voice = voice;
+  u.rate = Number(state.voiceRate) || 0.96;
+  u.pitch = Number(state.voicePitch) || 1.03;
+
+  let finished = false;
+  const finishSpeak = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(window._speakSafetyTimer);
+    isAiSpeaking = false;
+    setVisualMode(isMicActive ? 'listening' : 'idle');
+    if (isMicActive && recognition) {
+      try { recognition.start(); } catch (e) {}
+    }
+  };
+  u.onend = finishSpeak;
+  u.onerror = finishSpeak;
+  clearTimeout(window._speakSafetyTimer);
+  window._speakSafetyTimer = setTimeout(finishSpeak, Math.max(4000, clean.length * 95));
+  setTimeout(() => {
+    try { window.speechSynthesis.speak(u); } catch (e) { finishSpeak(); }
+  }, isIOS ? 80 : 0);
+}
+
+async function speakText(text) {
+  try {
+    const clean = text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim();
+    if (!clean) return;
+    stopAllSpeech();
+
+    if (recognition && isMicActive) {
+      try { recognition.stop(); } catch (e) {}
+    }
+
+    const elevenKey = (state.elevenApiKey || '').trim();
+    if (elevenKey) {
+      const voiceId = (state.elevenVoiceId || 'EXAVITQu4vr4xnSDxMaL').trim();
+      const modelId = state.elevenModel || 'eleven_multilingual_v2';
+      isAiSpeaking = true;
+      setVisualMode('speaking');
+
+      try {
+        const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+          method: 'POST',
+          headers: {
+            'xi-api-key': elevenKey,
+            'Content-Type': 'application/json',
+            'Accept': 'audio/mpeg'
+          },
+          body: JSON.stringify({
+            text: clean,
+            model_id: modelId,
+            voice_settings: { stability: 0.5, similarity_boost: 0.75 }
+          })
+        });
+
+        if (res.ok) {
+          const blob = await res.blob();
+          currentAudioUrl = URL.createObjectURL(blob);
+          ttsAudio.src = currentAudioUrl;
+
+          let finished = false;
+          const finishAudio = () => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(window._speakSafetyTimer);
+            if (currentAudioUrl) {
+              URL.revokeObjectURL(currentAudioUrl);
+              currentAudioUrl = null;
+            }
+            isAiSpeaking = false;
+            setVisualMode(isMicActive ? 'listening' : 'idle');
+            if (isMicActive && recognition) {
+              try { recognition.start(); } catch (e) {}
+            }
+          };
+          ttsAudio.onended = finishAudio;
+          ttsAudio.onerror = finishAudio;
+          clearTimeout(window._speakSafetyTimer);
+          window._speakSafetyTimer = setTimeout(finishAudio, Math.max(8000, clean.length * 120));
+          await ttsAudio.play();
+          return;
+        }
+        showToast(`ElevenLabs lỗi (${res.status}), chuyển sang giọng máy.`);
+      } catch (e) {
+        showToast('Không phát được ElevenLabs, chuyển sang giọng máy.');
+      }
+    }
+
+    speakWithBrowser(clean);
+  } catch (e) {
+    isAiSpeaking = false;
+  }
+}
+
+
+function commitInterimFallback() {
+  clearTimeout(interimCommitTimer);
+  const pending = lastInterimText.trim();
+  if (!pending || isAiSpeaking) return;
+  lastInterimText = '';
+  lastCommittedInterim = pending;
+  lastCommittedAt = Date.now();
+  const el = document.getElementById('interimTranscript');
+  if (el) el.textContent = '';
+  if (recognition) {
+    try { recognition.stop(); } catch (e) {}
+  }
+  handleSpokenInput(pending);
+}
+
+async function startMicAndSpeech() {
+  if (!isIOS && typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) {
+        const ctx = new Ctx();
+        const src = ctx.createMediaStreamSource(stream);
+        audioAnalyser = ctx.createAnalyser();
+        audioAnalyser.fftSize = 64;
+        freqData = new Uint8Array(audioAnalyser.frequencyBinCount);
+        src.connect(audioAnalyser);
+      }
+    } catch (e) {}
+  }
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    setVisualMode('idle', 'Trình duyệt không hỗ trợ SpeechRecognition');
+    return;
+  }
+  if (!recognition) {
+    recognition = new SpeechRec();
+    recognition.lang = 'vi-VN';
+    recognition.continuous = !isIOS;
+    recognition.interimResults = true;
+    recognition.onresult = (event) => {
+      consecutiveSpeechErrors = 0;
+      let interim = '';
+      let finalStr = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const r = event.results[i];
+        if (r.isFinal) finalStr += r[0].transcript + ' ';
+        else interim += r[0].transcript;
+      }
+      const el = document.getElementById('interimTranscript');
+      if (finalStr.trim()) {
+        const cleanFinal = finalStr.trim();
+        clearTimeout(interimCommitTimer);
+        lastInterimText = '';
+        if (el) el.textContent = '';
+        if (
+          lastCommittedInterim &&
+          cleanFinal.toLowerCase() === lastCommittedInterim.toLowerCase() &&
+          Date.now() - lastCommittedAt < 3000
+        ) {
+          lastCommittedInterim = '';
+          return;
+        }
+        handleSpokenInput(cleanFinal);
+        return;
+      }
+      lastInterimText = interim;
+      if (el) el.textContent = interim ? `"${interim}"` : '';
+      clearTimeout(interimCommitTimer);
+      if (interim.trim()) {
+        interimCommitTimer = setTimeout(commitInterimFallback, 1300);
+      }
+    };
+    recognition.onerror = (err) => {
+      const code = err && err.error ? err.error : '';
+      if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') {
+        isMicActive = false;
+        setVisualMode('idle', 'Chạm vào đây để cấp quyền micro');
+        return;
+      }
+      consecutiveSpeechErrors += 1;
+      if (isIOS && consecutiveSpeechErrors >= 3) {
+        isMicActive = false;
+        setVisualMode('idle', `Chạm vào đây để bật lại micro gọi "${state.aiName}"`);
+      }
+    };
+    recognition.onend = () => {
+      if (lastInterimText.trim() && !isAiSpeaking) {
+        commitInterimFallback();
+      }
+      if (isMicActive && !isAiSpeaking) {
+        setTimeout(() => {
+          if (isMicActive && !isAiSpeaking) {
+            try { recognition.start(); } catch (e) {
+              isMicActive = false;
+              setVisualMode('idle', `Chạm vào đây để bật micro gọi "${state.aiName}"`);
+            }
+          }
+        }, 200);
+      }
+    };
+  }
+  try {
+    recognition.start();
+    isMicActive = true;
+    setVisualMode('listening');
+  } catch (e) {
+    setVisualMode('idle', `Chạm để bật micro gọi "${state.aiName}"`);
+  }
+}
+
