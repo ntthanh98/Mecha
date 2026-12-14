@@ -2,7 +2,15 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="An AI" />
+  <meta name="theme-color" content="#030712" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23030712'/%3E%3Ccircle cx='64' cy='64' r='40' fill='none' stroke='%2322d3ee' stroke-width='4' stroke-opacity='0.65'/%3E%3Ccircle cx='64' cy='64' r='24' fill='none' stroke='%2367e8f9' stroke-width='2.5' stroke-dasharray='6 6'/%3E%3Ccircle cx='64' cy='64' r='8' fill='%2322d3ee'/%3E%3C/svg%3E" />
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23030712'/%3E%3Ccircle cx='64' cy='64' r='40' fill='none' stroke='%2322d3ee' stroke-width='4' stroke-opacity='0.75'/%3E%3Ccircle cx='64' cy='64' r='24' fill='none' stroke='%2367e8f9' stroke-width='2.5' stroke-dasharray='6 6'/%3E%3Ccircle cx='64' cy='64' r='8' fill='%2322d3ee'/%3E%3C/svg%3E" />
+  <link rel="manifest" href='data:application/manifest+json,{"name":"An - Trợ Lý Giọng Nói","short_name":"An AI","start_url":".","display":"standalone","background_color":"#030712","theme_color":"#030712"}' />
   <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -31,7 +39,7 @@
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none">
 
   <!-- Top Bar -->
-  <header class="px-4 sm:px-6 py-3 flex items-center justify-between shrink-0 z-20 border-b border-cyan-500/15 bg-slate-950/50 backdrop-blur-md">
+  <header class="px-4 sm:px-6 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 flex items-center justify-between shrink-0 z-20 border-b border-cyan-500/15 bg-slate-950/50 backdrop-blur-md">
     <div class="flex items-center gap-3 min-w-0">
       <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0 transition-colors"></span>
       <h1 id="headerAiName" class="font-bold text-cyan-100 text-base tracking-wide truncate">An</h1>
@@ -60,16 +68,16 @@
   </header>
 
   <!-- Main Stage -->
-  <main class="flex-1 flex flex-col items-center overflow-hidden px-3 sm:px-5 pt-2 pb-3 max-w-3xl w-full mx-auto gap-2 min-h-0">
+  <main class="flex-1 flex flex-col items-center justify-between overflow-hidden px-3 sm:px-5 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-w-3xl w-full mx-auto gap-2 min-h-0">
 
-    <!-- Compact 3D Orb & Waveform -->
-    <div class="w-full flex flex-col items-center justify-center shrink-0">
+    <!-- Larger 3D Orb & Waveform -->
+    <div id="orbStage" class="w-full flex-1 min-h-0 flex flex-col items-center justify-center transition-all duration-300">
       <div class="relative flex items-center justify-center">
-        <canvas id="orbCanvas" width="320" height="320" class="w-40 h-40 sm:w-56 sm:h-56"></canvas>
+        <canvas id="orbCanvas" width="400" height="400" class="w-56 h-56 sm:w-72 sm:h-72 transition-all duration-300"></canvas>
       </div>
 
-      <div class="w-full max-w-sm -mt-2">
-        <canvas id="waveCanvas" width="420" height="48" class="w-full h-10 sm:h-12"></canvas>
+      <div class="w-full max-w-sm -mt-3">
+        <canvas id="waveCanvas" width="420" height="48" class="w-full h-9 sm:h-11"></canvas>
       </div>
 
       <button
@@ -84,17 +92,25 @@
       <p id="interimTranscript" class="mt-1 text-xs text-cyan-300/80 min-h-4 italic max-w-md w-full text-center truncate px-2"></p>
     </div>
 
-    <!-- Expanded Live Voice Transcript Feed -->
-    <section class="w-full flex-1 min-h-0 flex flex-col rounded-2xl border border-cyan-500/15 bg-slate-950/45 backdrop-blur-sm overflow-hidden">
-      <div class="px-3.5 py-2 border-b border-cyan-500/10 flex items-center justify-between text-[11px] text-cyan-300/70 shrink-0">
-        <span>Hội thoại trực tiếp</span>
-        <span id="awakeBadge" class="px-2 py-0.5 rounded-full bg-slate-900 border border-cyan-500/20 text-[10px]">Chế độ chờ</span>
+    <!-- Compact Expandable Live Voice Transcript Feed -->
+    <section id="chatPanel" class="w-full h-32 sm:h-36 shrink-0 flex flex-col rounded-2xl border border-cyan-500/15 bg-slate-950/55 backdrop-blur-sm overflow-hidden transition-all duration-300 ease-out cursor-pointer">
+      <div class="px-3.5 py-1.5 border-b border-cyan-500/10 flex items-center justify-between text-[11px] text-cyan-300/70 shrink-0">
+        <div class="flex items-center gap-2">
+          <span>Hội thoại trực tiếp</span>
+          <span id="chatExpandHint" class="text-[10px] text-cyan-400/60">(Chạm để mở rộng)</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span id="awakeBadge" class="px-2 py-0.5 rounded-full bg-slate-900 border border-cyan-500/20 text-[10px]">Chế độ chờ</span>
+          <button id="btnToggleChatSize" type="button" title="Mở rộng / Thu gọn khung chat" class="p-1 rounded-md text-cyan-300/70 hover:bg-cyan-950/60">
+            <i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
       </div>
-      <div id="chatMessages" class="flex-1 overflow-y-auto sci-scroll space-y-2.5 p-3 sm:p-4 select-text">
+      <div id="chatMessages" class="flex-1 overflow-y-auto sci-scroll space-y-2 p-2.5 sm:p-3 select-text">
         <!-- Populated by JS -->
       </div>
-      <form id="manualChatForm" class="p-2 border-t border-cyan-500/15 bg-slate-900/50 flex items-center gap-2 shrink-0">
-        <input id="manualChatInput" type="text" placeholder="Hoặc nhập tin nhắn tại đây nếu micro bị trình duyệt chặn..." class="flex-1 rounded-xl border border-cyan-500/25 bg-slate-950/80 px-3 py-1.5 text-xs text-cyan-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400" />
+      <form id="manualChatForm" class="p-1.5 sm:p-2 border-t border-cyan-500/15 bg-slate-900/50 flex items-center gap-2 shrink-0">
+        <input id="manualChatInput" type="text" placeholder="Nhập tin nhắn hoặc chạm để mở rộng..." class="flex-1 rounded-xl border border-cyan-500/25 bg-slate-950/80 px-3 py-1.5 text-xs text-cyan-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400" />
         <button type="submit" class="px-3 py-1.5 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-xs font-semibold hover:bg-cyan-500/30 transition shrink-0">Gửi</button>
       </form>
     </section>
@@ -299,6 +315,19 @@
     let currentWeather = null;
     let voiceEnergy = 0.08;
     let targetEnergy = 0.08;
+    let currentVisualMode = 'idle';
+    let waveActivity = 0;
+    let isChatExpanded = false;
+    let currentOrbRgb = { r: 100, g: 116, b: 139 };
+    let targetOrbRgb = { r: 100, g: 116, b: 139 };
+    let orbSpeedMult = 1;
+    const VISUAL_PALETTES = {
+      idle:      { r: 100, g: 116, b: 139, speed: 0.7 },
+      listening: { r: 34,  g: 211, b: 238, speed: 1.0 },
+      thinking:  { r: 192, g: 132, b: 252, speed: 1.85 },
+      speaking:  { r: 45,  g: 212, b: 191, speed: 1.35 },
+      error:     { r: 248, g: 113, b: 113, speed: 1.1 }
+    };
     let audioAnalyser = null;
     let freqData = null;
     let animFrameId = null;
@@ -421,6 +450,11 @@
     }
 
     function setVisualMode(mode, customText) {
+      currentVisualMode = mode;
+      const pal = VISUAL_PALETTES[mode] || VISUAL_PALETTES.idle;
+      targetOrbRgb = { r: pal.r, g: pal.g, b: pal.b };
+      orbSpeedMult = pal.speed;
+
       const statusText = document.getElementById('voiceStatusText');
       const dot = document.getElementById('micWaveIcon');
       const headerDot = document.getElementById('statusDot');
@@ -436,9 +470,19 @@
       if (!statusText || !dot) return;
       if (mode === 'speaking') {
         targetEnergy = 0.72;
-        dot.className = 'w-2 h-2 rounded-full bg-cyan-300 animate-ping';
-        if (headerDot) headerDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-300 shadow-[0_0_12px_#67e8f9] shrink-0 transition-colors';
+        dot.className = 'w-2 h-2 rounded-full bg-teal-300 animate-ping';
+        if (headerDot) headerDot.className = 'w-2.5 h-2.5 rounded-full bg-teal-300 shadow-[0_0_12px_#5eead4] shrink-0 transition-colors';
         statusText.textContent = customText || `${state.aiName} đang trả lời...`;
+      } else if (mode === 'thinking') {
+        targetEnergy = 0.42;
+        dot.className = 'w-2 h-2 rounded-full bg-purple-400 animate-pulse';
+        if (headerDot) headerDot.className = 'w-2.5 h-2.5 rounded-full bg-purple-400 shadow-[0_0_12px_#c084fc] shrink-0 transition-colors';
+        statusText.textContent = customText || `${state.aiName} đang suy nghĩ...`;
+      } else if (mode === 'error') {
+        targetEnergy = 0.14;
+        dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+        if (headerDot) headerDot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400 shadow-[0_0_10px_#f87171] shrink-0 transition-colors';
+        statusText.textContent = customText || 'Có lỗi kết nối';
       } else if (mode === 'listening') {
         targetEnergy = 0.22;
         dot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
@@ -749,7 +793,9 @@
 
       if (learned.length > 0) showToast(`Đã học thói quen: ${learned[0]}`);
 
+      setVisualMode('thinking');
       const reply = await buildReply(text, calledName);
+      const isErrReply = /^(Gemini API báo lỗi|Lỗi OpenWeatherMap|Không kết nối được)/.test(reply);
       const aiMsg = {
         id: 'a_' + Date.now(),
         role: 'ai',
@@ -760,6 +806,12 @@
       state.messages.push(aiMsg);
       saveState();
       appendMessage(aiMsg);
+      if (isErrReply) {
+        setVisualMode('error', reply.slice(0, 42));
+        setTimeout(() => {
+          if (!isAiSpeaking) setVisualMode(isMicActive ? 'listening' : 'idle');
+        }, 3500);
+      }
       speakText(reply);
     }
 
@@ -817,9 +869,15 @@
 
       let t = 0;
       function draw() {
-        t += 0.018;
+        t += 0.018 * orbSpeedMult;
+        currentOrbRgb.r += (targetOrbRgb.r - currentOrbRgb.r) * 0.08;
+        currentOrbRgb.g += (targetOrbRgb.g - currentOrbRgb.g) * 0.08;
+        currentOrbRgb.b += (targetOrbRgb.b - currentOrbRgb.b) * 0.08;
+        const cr = Math.round(currentOrbRgb.r);
+        const cg = Math.round(currentOrbRgb.g);
+        const cb = Math.round(currentOrbRgb.b);
 
-        if (audioAnalyser && freqData && !isAiSpeaking && isMicActive) {
+        if (audioAnalyser && freqData && !isAiSpeaking && isMicActive && currentVisualMode === 'listening') {
           audioAnalyser.getByteFrequencyData(freqData);
           let sum = 0;
           for (let i = 0; i < 24; i++) sum += freqData[i];
@@ -827,6 +885,8 @@
           targetEnergy = Math.max(0.16, micLvl);
         } else if (isAiSpeaking) {
           targetEnergy = 0.48 + Math.abs(Math.sin(t * 7.5)) * 0.42;
+        } else if (currentVisualMode === 'thinking') {
+          targetEnergy = 0.36 + Math.sin(t * 4) * 0.12;
         }
         voiceEnergy += (targetEnergy - voiceEnergy) * 0.14;
 
@@ -835,7 +895,7 @@
         oCtx.clearRect(0, 0, ow, oh);
         const cx = ow / 2;
         const cy = oh / 2;
-        const baseRadius = 92 + voiceEnergy * 30;
+        const baseRadius = 122 + voiceEnergy * 36;
 
         const projected = [];
         for (let i = 0; i < COUNT; i++) {
@@ -845,7 +905,7 @@
           const x = r * Math.sin(p.phi) * Math.cos(rotTheta);
           const y = r * Math.cos(p.phi);
           const z = r * Math.sin(p.phi) * Math.sin(rotTheta);
-          const scale = 300 / (300 - z);
+          const scale = 360 / (360 - z);
           projected.push({ sx: cx + x * scale, sy: cy + y * scale, z, scale });
         }
 
@@ -861,7 +921,7 @@
             const dist = dx * dx + dy * dy;
             if (dist < 1700) {
               links++;
-              oCtx.strokeStyle = `rgba(34, 211, 238, ${0.22 * (1 - dist / 1700) + voiceEnergy * 0.14})`;
+              oCtx.strokeStyle = `rgba(${cr}, ${cg}, ${cb}, ${0.24 * (1 - dist / 1700) + voiceEnergy * 0.16})`;
               oCtx.beginPath();
               oCtx.moveTo(a.sx, a.sy);
               oCtx.lineTo(b.sx, b.sy);
@@ -874,7 +934,7 @@
           const pt = projected[i];
           const alpha = Math.max(0.2, Math.min(1, (pt.z + 100) / 190));
           const dotSize = Math.max(0.65, pt.scale * (0.95 + voiceEnergy * 0.6));
-          oCtx.fillStyle = `rgba(103, 232, 249, ${alpha})`;
+          oCtx.fillStyle = `rgba(${Math.min(255, cr + 35)}, ${Math.min(255, cg + 25)}, ${Math.min(255, cb + 20)}, ${alpha})`;
           oCtx.beginPath();
           oCtx.arc(pt.sx, pt.sy, dotSize, 0, Math.PI * 2);
           oCtx.fill();
@@ -885,15 +945,21 @@
         wCtx.clearRect(0, 0, ww, wh);
         const midY = wh / 2;
 
+        const isConversingWave = isAiSpeaking || currentVisualMode === 'thinking' || (isConversationAwake && isMicActive);
+        const targetWaveActivity = isConversingWave ? 1 : 0;
+        waveActivity += (targetWaveActivity - waveActivity) * 0.1;
+
         for (let layer = 0; layer < 2; layer++) {
           wCtx.beginPath();
           wCtx.lineWidth = layer === 0 ? 2 : 1;
-          wCtx.strokeStyle = layer === 0 ? 'rgba(34, 211, 238, 0.92)' : 'rgba(56, 189, 248, 0.4)';
+          wCtx.strokeStyle = layer === 0
+            ? `rgba(${cr}, ${cg}, ${cb}, ${0.32 + waveActivity * 0.6})`
+            : `rgba(${cr}, ${cg}, ${cb}, ${waveActivity * 0.38})`;
           for (let x = 0; x <= ww; x += 4) {
             const normX = (x / ww) * 2 - 1;
             const envelope = Math.exp(-normX * normX * 3.2);
             const freq = layer === 0 ? 0.045 : 0.075;
-            const amp = (3 + voiceEnergy * 18) * envelope;
+            const amp = waveActivity * (3 + voiceEnergy * 19) * envelope;
             const y = midY + Math.sin(x * freq + t * (layer === 0 ? 5.5 : -4.2)) * amp;
             if (x === 0) wCtx.moveTo(x, y);
             else wCtx.lineTo(x, y);
@@ -1054,7 +1120,48 @@
         setTimeout(() => startMicAndSpeech(), 120);
       });
 
+      const chatPanel = document.getElementById('chatPanel');
+      const orbCanvasEl = document.getElementById('orbCanvas');
+      const chatHint = document.getElementById('chatExpandHint');
+      const btnToggleChat = document.getElementById('btnToggleChatSize');
+
+      function setChatExpanded(expanded) {
+        isChatExpanded = expanded;
+        if (expanded) {
+          chatPanel.className = 'w-full h-[46vh] sm:h-72 shrink-0 flex flex-col rounded-2xl border border-cyan-400/35 bg-slate-950/75 backdrop-blur-sm overflow-hidden transition-all duration-300 ease-out';
+          orbCanvasEl.className = 'w-36 h-36 sm:w-48 sm:h-48 transition-all duration-300';
+          if (chatHint) chatHint.textContent = '(Chạm quả cầu để thu gọn)';
+          if (btnToggleChat) btnToggleChat.innerHTML = '<i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>';
+        } else {
+          chatPanel.className = 'w-full h-32 sm:h-36 shrink-0 flex flex-col rounded-2xl border border-cyan-500/15 bg-slate-950/55 backdrop-blur-sm overflow-hidden transition-all duration-300 ease-out cursor-pointer';
+          orbCanvasEl.className = 'w-56 h-56 sm:w-72 sm:h-72 transition-all duration-300';
+          if (chatHint) chatHint.textContent = '(Chạm để mở rộng)';
+          if (btnToggleChat) btnToggleChat.innerHTML = '<i data-lucide="chevron-up" class="w-3.5 h-3.5"></i>';
+        }
+        if (window.lucide) window.lucide.createIcons();
+        setTimeout(() => {
+          const el = document.getElementById('chatMessages');
+          if (el) el.scrollTop = el.scrollHeight;
+        }, 220);
+      }
+
+      chatPanel.addEventListener('click', (e) => {
+        if (e.target.closest('#btnToggleChatSize')) return;
+        if (!isChatExpanded) setChatExpanded(true);
+      });
+
+      btnToggleChat.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setChatExpanded(!isChatExpanded);
+      });
+
+      document.getElementById('orbStage').addEventListener('click', (e) => {
+        if (e.target.closest('#voiceStatusPill')) return;
+        if (isChatExpanded) setChatExpanded(false);
+      });
+
       document.getElementById('manualChatInput').addEventListener('focus', () => {
+        if (!isChatExpanded) setChatExpanded(true);
         setTimeout(() => {
           const el = document.getElementById('chatMessages');
           if (el) el.scrollTop = el.scrollHeight;
