@@ -185,8 +185,10 @@
           <label for="inputGeminiKey" class="block text-xs font-semibold text-cyan-300">1. Cài đặt Gemini API (Kiến thức &amp; Trò chuyện thông minh)</label>
           <input id="inputGeminiKey" type="password" autocomplete="off" placeholder="Dán Gemini API Key (AIza...)" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
           <select id="selectGeminiModel" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400">
-            <option value="gemini-2.5-flash">gemini-2.5-flash (Nhanh, phản hồi giọng nói mượt)</option>
-            <option value="gemini-2.5-pro">gemini-2.5-pro (Suy luận sâu)</option>
+            <option value="gemini-3.8-flash">gemini-3.8-flash (Mới nhất, nhanh &amp; thông minh)</option>
+            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Siêu nhẹ, miễn phí)</option>
+            <option value="gemini-flash-latest">gemini-flash-latest (Tự động bản Flash mới)</option>
+            <option value="gemini-2.5-flash">gemini-2.5-flash (Chỉ cho API Key cũ)</option>
           </select>
         </div>
 
@@ -254,7 +256,7 @@
       userName: 'Bạn',
       personality: 'warm',
       geminiApiKey: '',
-      geminiModel: 'gemini-2.5-flash',
+      geminiModel: 'gemini-3.8-flash',
       weatherApiKey: '',
       defaultCity: 'Hanoi',
       voiceURI: '',
@@ -559,7 +561,7 @@
       const key = (state.geminiApiKey || '').trim();
       if (!key) return { hasKey: false, text: null, error: null };
 
-      const model = state.geminiModel || 'gemini-2.5-flash';
+      const primaryModel = state.geminiModel || 'gemini-3.8-flash';
       const habitsText = state.habits.length > 0
         ? state.habits.slice(0, 12).map((h) => h.content).join('; ')
         : 'Chưa có thói quen nào';
@@ -583,26 +585,77 @@
         historyContents.push({ role: 'user', parts: [{ text: userText }] });
       }
 
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            system_instruction: { parts: [{ text: systemPrompt }] },
-            contents: historyContents
-          })
-        });
-        if (!res.ok) {
-          return { hasKey: true, text: null, error: `Gemini API báo lỗi mã ${res.status}. Bạn kiểm tra lại API Key hoặc hạn mức nhé.` };
+      const candidatesModels = [primaryModel, 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest']
+        .filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+
+      let lastStatus = null;
+      let lastDetail = '';
+      for (const model of candidatesModels) {
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              system_instruction: { parts: [{ text: systemPrompt }] },
+              contents: historyContents
+            })
+          });
+          if (res.status === 404) {
+            lastStatus = 404;
+            continue;
+          }
+          if (!res.ok) {
+            lastStatus = res.status;
+            try {
+              const errJson = await res.json();
+              lastDetail = errJson && errJson.error && errJson.error.message ? ` (${errJson.error.message})` : '';
+            } catch (e) {}
+            return { hasKey: true, text: null, error: `Gemini API báo lỗi mã ${res.status}${lastDetail}.` };
+          }
+          const data = await res.json();
+          const parts = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+          const text = parts ? parts.map((p) => p.text || '').join('').trim() : '';
+          if (model !== state.geminiModel) {
+            state.geminiModel = model;
+            saveState();
+          }
+          return { hasKey: true, text: text || null, error: text ? null : 'Gemini chưa trả về nội dung.' };
+        } catch (e) {
+          return { hasKey: true, text: null, error: 'Không kết nối được với Gemini API lúc này.' };
         }
-        const data = await res.json();
-        const parts = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
-        const text = parts ? parts.map((p) => p.text || '').join('').trim() : '';
-        return { hasKey: true, text: text || null, error: text ? null : 'Gemini chưa trả về nội dung.' };
-      } catch (e) {
-        return { hasKey: true, text: null, error: 'Không kết nối được với Gemini API lúc này.' };
       }
+      // Dynamic fallback: query available models for this exact API Key
+      try {
+        const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+        if (listRes.ok) {
+          const listData = await listRes.json();
+          const available = (listData.models || [])
+            .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+            .map((m) => String(m.name || '').replace(/^models\//, ''))
+            .filter((n) => n.includes('gemini') && !n.includes('image') && !n.includes('tts') && !n.includes('audio'));
+          const picked = available.find((n) => n.includes('flash')) || available[0];
+          if (picked) {
+            const retryRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(picked)}:generateContent?key=${encodeURIComponent(key)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ system_instruction: { parts: [{ text: systemPrompt }] }, contents: historyContents })
+            });
+            if (retryRes.ok) {
+              const retryData = await retryRes.json();
+              const parts = retryData.candidates && retryData.candidates[0] && retryData.candidates[0].content && retryData.candidates[0].content.parts;
+              const text = parts ? parts.map((p) => p.text || '').join('').trim() : '';
+              if (text) {
+                state.geminiModel = picked;
+                saveState();
+                return { hasKey: true, text, error: null };
+              }
+            }
+          }
+        }
+      } catch (e) {}
+
+      return { hasKey: true, text: null, error: `Gemini API báo lỗi mã ${lastStatus || 404}${lastDetail}. Bạn kiểm tra lại API Key tại Google AI Studio nhé.` };
     }
 
     async function buildReply(userText, calledName) {
@@ -1098,7 +1151,7 @@
         inpUser.value = state.userName;
         selPers.value = state.personality;
         inpGemKey.value = state.geminiApiKey || '';
-        selGemModel.value = state.geminiModel || 'gemini-2.5-flash';
+        selGemModel.value = state.geminiModel || 'gemini-3.8-flash';
         inpWeatherKey.value = state.weatherApiKey || '';
         inpDefCity.value = state.defaultCity || 'Hanoi';
         selVoice.value = state.voiceURI || '';
