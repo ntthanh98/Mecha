@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: radial-gradient(circle at 50% 35%, #091E2C 0%, #030712 72%);
+      color: #E2F1F8;
+    }
+    .sci-scroll::-webkit-scrollbar { width: 5px; }
+    .sci-scroll::-webkit-scrollbar-track { background: transparent; }
+    .sci-scroll::-webkit-scrollbar-thumb { background-color: rgba(34, 211, 238, 0.25); border-radius: 9999px; }
+    .cyan-glow {
+      box-shadow: 0 0 24px rgba(34, 211, 238, 0.18), inset 0 0 12px rgba(34, 211, 238, 0.06);
+    }
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .msg-enter { animation: fadeSlideUp 0.22s ease-out forwards; }
+  </style>
+</head>
+<body class="h-[100dvh] flex flex-col overflow-hidden select-none">
+
+  <!-- Top Bar -->
+  <header class="px-4 sm:px-6 py-3 flex items-center justify-between shrink-0 z-20 border-b border-cyan-500/15 bg-slate-950/50 backdrop-blur-md">
+    <div class="flex items-center gap-3 min-w-0">
+      <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0 transition-colors"></span>
+      <h1 id="headerAiName" class="font-bold text-cyan-100 text-base tracking-wide truncate">An</h1>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button
+        id="btnOpenMemory"
+        type="button"
+        title="Bộ nhớ &amp; Học thói quen"
+        class="relative p-2.5 rounded-xl border border-cyan-500/25 bg-slate-900/80 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition"
+      >
+        <i data-lucide="brain" class="w-5 h-5"></i>
+        <span id="habitCountBadge" class="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-cyan-400 text-slate-950 text-[10px] font-bold flex items-center justify-center">0</span>
+      </button>
+
+      <button
+        id="btnOpenSettings"
+        type="button"
+        title="Cài đặt hệ thống"
+        class="p-2.5 rounded-xl border border-cyan-500/25 bg-slate-900/80 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition"
+      >
+        <i data-lucide="settings" class="w-5 h-5"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Stage -->
+  <main class="flex-1 flex flex-col items-center overflow-hidden px-3 sm:px-5 pt-2 pb-3 max-w-3xl w-full mx-auto gap-2 min-h-0">
+
+    <!-- Compact 3D Orb & Waveform -->
+    <div class="w-full flex flex-col items-center justify-center shrink-0">
+      <div class="relative flex items-center justify-center">
+        <canvas id="orbCanvas" width="320" height="320" class="w-40 h-40 sm:w-56 sm:h-56"></canvas>
+      </div>
+
+      <div class="w-full max-w-sm -mt-2">
+        <canvas id="waveCanvas" width="420" height="48" class="w-full h-10 sm:h-12"></canvas>
+      </div>
+
+      <button
+        id="voiceStatusPill"
+        type="button"
+        class="mt-1 inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-semibold bg-slate-900/90 border border-cyan-500/35 text-cyan-200 cyan-glow hover:border-cyan-400 transition"
+      >
+        <span id="micWaveIcon" class="w-2 h-2 rounded-full bg-slate-500"></span>
+        <span id="voiceStatusText">Đang chờ tiếng gọi "An"...</span>
+      </button>
+
+      <p id="interimTranscript" class="mt-1 text-xs text-cyan-300/80 min-h-4 italic max-w-md w-full text-center truncate px-2"></p>
+    </div>
+
+    <!-- Expanded Live Voice Transcript Feed -->
+    <section class="w-full flex-1 min-h-0 flex flex-col rounded-2xl border border-cyan-500/15 bg-slate-950/45 backdrop-blur-sm overflow-hidden">
+      <div class="px-3.5 py-2 border-b border-cyan-500/10 flex items-center justify-between text-[11px] text-cyan-300/70 shrink-0">
+        <span>Hội thoại trực tiếp</span>
+        <span id="awakeBadge" class="px-2 py-0.5 rounded-full bg-slate-900 border border-cyan-500/20 text-[10px]">Chế độ chờ</span>
+      </div>
+      <div id="chatMessages" class="flex-1 overflow-y-auto sci-scroll space-y-2.5 p-3 sm:p-4 select-text">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+  </main>
+
+  <!-- Memory & Habit Drawer -->
+  <div id="memoryBackdrop" class="hidden fixed inset-0 z-30 bg-black/60 backdrop-blur-sm"></div>
+  <aside
+    id="memorySidebar"
+    class="fixed inset-y-0 right-0 z-40 w-80 sm:w-96 bg-slate-950 border-l border-cyan-500/25 flex flex-col transform translate-x-full transition-transform duration-200 shadow-2xl"
+  >
+    <div class="p-4 border-b border-cyan-500/20 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-xl bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 flex items-center justify-center">
+          <i data-lucide="brain" class="w-4 h-4"></i>
+        </div>
+        <div>
+          <h2 class="font-bold text-sm text-cyan-100">Bộ nhớ &amp; Học thói quen</h2>
+          <p class="text-[11px] text-cyan-300/60">Tự động lưu sau mỗi cuộc trò chuyện</p>
+        </div>
+      </div>
+      <button id="btnCloseMemory" type="button" class="p-1.5 rounded-lg text-cyan-300/70 hover:bg-cyan-950/60">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <div class="grid grid-cols-2 border-b border-cyan-500/20 bg-slate-900/60 p-1 gap-1 shrink-0">
+      <button id="tabHabits" type="button" class="py-2 px-3 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/30 transition">
+        Thói quen (<span id="habitTabCount">0</span>)
+      </button>
+      <button id="tabLogs" type="button" class="py-2 px-3 rounded-lg text-xs font-semibold text-slate-400 hover:text-cyan-200 transition">
+        Nhật ký (<span id="logCountBadge">0</span>)
+      </button>
+    </div>
+
+    <div id="panelHabits" class="flex-1 flex flex-col overflow-hidden">
+      <div id="habitsList" class="flex-1 overflow-y-auto sci-scroll p-3 space-y-2.5"></div>
+    </div>
+
+    <div id="panelLogs" class="hidden flex-1 flex flex-col overflow-hidden">
+      <div id="logsList" class="flex-1 overflow-y-auto sci-scroll p-3 space-y-2.5"></div>
+    </div>
+
+    <div class="p-3 border-t border-cyan-500/20 bg-slate-900/60 shrink-0">
+      <button
+        id="btnSaveSession"
+        type="button"
+        class="w-full py-2.5 px-3 rounded-xl bg-cyan-500 text-slate-950 text-xs font-bold hover:bg-cyan-400 transition flex items-center justify-center gap-2"
+      >
+        <i data-lucide="bookmark-check" class="w-4 h-4"></i>
+        <span>Lưu buổi nói chuyện &amp; Làm mới</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-950 rounded-2xl max-w-md w-full p-5 shadow-2xl border border-cyan-500/30 space-y-4 text-slate-200 max-h-[90vh] overflow-y-auto sci-scroll">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-base text-cyan-100">Cài đặt hệ thống AI</h3>
+        <button id="btnCloseSettings" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-3">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="inputAiName" class="block text-xs font-semibold text-cyan-300/80 mb-1">Tên AI (đánh thức)</label>
+            <input id="inputAiName" type="text" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
+          </div>
+          <div>
+            <label for="inputUserName" class="block text-xs font-semibold text-cyan-300/80 mb-1">Tên của bạn</label>
+            <input id="inputUserName" type="text" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
+          </div>
+        </div>
+
+        <div>
+          <label for="selectPersonality" class="block text-xs font-semibold text-cyan-300/80 mb-1">Phong cách trò chuyện</label>
+          <select id="selectPersonality" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400">
+            <option value="warm">Ấm áp &amp; Sâu sắc</option>
+            <option value="playful">Vui tính &amp; Lầy lội</option>
+            <option value="gentle">Nhẹ nhàng &amp; Tinh tế</option>
+          </select>
+        </div>
+
+        <div class="pt-2 border-t border-cyan-500/15 space-y-2">
+          <label for="inputGeminiKey" class="block text-xs font-semibold text-cyan-300">1. Cài đặt Gemini API (Kiến thức &amp; Trò chuyện thông minh)</label>
+          <input id="inputGeminiKey" type="password" autocomplete="off" placeholder="Dán Gemini API Key (AIza...)" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
+          <select id="selectGeminiModel" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400">
+            <option value="gemini-2.5-flash">gemini-2.5-flash (Nhanh, phản hồi giọng nói mượt)</option>
+            <option value="gemini-2.5-pro">gemini-2.5-pro (Suy luận sâu)</option>
+          </select>
+        </div>
+
+        <div class="pt-2 border-t border-cyan-500/15 space-y-2">
+          <label for="inputWeatherKey" class="block text-xs font-semibold text-cyan-300">2. Cài đặt API Thời tiết (OpenWeatherMap)</label>
+          <input id="inputWeatherKey" type="password" autocomplete="off" placeholder="Dán OpenWeatherMap API Key" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
+          <input id="inputDefaultCity" type="text" placeholder="Thành phố dự phòng (ví dụ: Hanoi) nếu tắt GPS" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
+          <p class="text-[11px] text-slate-400 leading-snug">Các API Key chỉ lưu cục bộ trên trình duyệt của thiết bị này.</p>
+          <div class="pt-1 flex items-center gap-2">
+            <button id="btnExportConfig" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-900 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-950/60 transition">Sao chép cấu hình</button>
+            <button id="btnToggleImport" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-900 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-950/60 transition">Nhập từ thiết bị khác</button>
+          </div>
+          <div id="importConfigWrap" class="hidden space-y-1.5 pt-1">
+            <textarea id="importConfigInput" rows="3" placeholder="Dán chuỗi cấu hình JSON đã sao chép vào đây..." class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-[11px] text-cyan-100 focus:outline-none focus:border-cyan-400"></textarea>
+            <button id="btnApplyImport" type="button" class="w-full py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-500/30 transition">Áp dụng cấu hình</button>
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-cyan-500/15 space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="selectVoice" class="text-xs font-semibold text-cyan-300/80">Giọng đọc tiếng Việt</label>
+            <button id="btnTestVoice" type="button" class="text-[11px] font-semibold text-cyan-400 hover:underline">Nghe thử</button>
+          </div>
+          <select id="selectVoice" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400">
+            <option value="">Tự động chọn giọng tự nhiên nhất</option>
+          </select>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                <span>Tốc độ</span><span id="voiceRateValue">0.96x</span>
+              </div>
+              <input id="rangeVoiceRate" type="range" min="0.75" max="1.25" step="0.02" value="0.96" class="w-full accent-cyan-400" />
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                <span>Độ bổng</span><span id="voicePitchValue">1.03</span>
+              </div>
+              <input id="rangeVoicePitch" type="range" min="0.85" max="1.20" step="0.02" value="1.03" class="w-full accent-cyan-400" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-2 border-t border-cyan-500/15 flex items-center justify-between gap-2">
+        <button id="btnResetConfirm" type="button" class="text-xs font-medium text-rose-400 hover:text-rose-300 px-2 py-1.5 rounded-lg hover:bg-rose-950/40 transition">
+          Xóa toàn bộ trí nhớ
+        </button>
+        <button id="btnSaveSettings" type="button" class="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-bold hover:bg-cyan-400 transition">
+          Áp dụng
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toastBox" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 border border-cyan-400/40 text-cyan-100 text-xs font-medium px-4 py-2 rounded-full shadow-lg">
+    <span id="toastText"></span>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'an_jarvis_companion_v1';
+
+    const DEFAULT_STATE = {
+      aiName: 'An',
+      userName: 'Bạn',
+      personality: 'warm',
+      geminiApiKey: '',
+      geminiModel: 'gemini-2.5-flash',
+      weatherApiKey: '',
+      defaultCity: 'Hanoi',
+      voiceURI: '',
+      voiceRate: 0.96,
+      voicePitch: 1.03,
+      habits: [],
+      logs: [],
+      messages: [],
+      storyIndex: 0,
+      jokeIndex: 0
+    };
+
+    const PERSONALITY_LABELS = {
+      warm: 'Ấm áp & Sâu sắc',
+      playful: 'Vui tính & Lầy lội',
+      gentle: 'Nhẹ nhàng & Tinh tế'
+    };
+
+    const STORIES = [
+      'Có một quán cà phê nhỏ ở góc phố chỉ mở lúc 11 giờ đêm. Chủ quán không bán theo thực đơn, mà hỏi khách hôm nay lòng bạn nặng cỡ nào, rồi pha một tách trà hoa cúc ấm.',
+      'Trong tiệm sửa đồng hồ cũ, đồng hồ đeo tay bảo đồng hồ treo tường: Mỗi lần tôi chỉ bước đúng một giây thôi, đâu có bước cả một năm cùng lúc nên chẳng bao giờ mệt.'
+    ];
+
+    const JOKES = [
+      'Tại sao con cá không bao giờ chơi bài? Vì nó sợ bị câu đó!',
+      'Cái gì càng rửa càng bẩn? Là nước đó! Nghỉ tay hít thở sâu một chút nhé.'
+    ];
+
+    let state = loadState();
+    let isConversationAwake = false;
+    let isAiSpeaking = false;
+    let isMicActive = false;
+    let recognition = null;
+    let awakeTimer = null;
+    let currentGeo = null;
+    let currentWeather = null;
+    let voiceEnergy = 0.08;
+    let targetEnergy = 0.08;
+    let audioAnalyser = null;
+    let freqData = null;
+    let animFrameId = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+      } catch (e) {}
+      return { ...DEFAULT_STATE };
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function stripViTones(str) {
+      return str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+    }
+
+    function getTimeGreeting() {
+      const h = new Date().getHours();
+      if (h >= 5 && h < 11) return 'Chào buổi sáng';
+      if (h >= 11 && h < 14) return 'Chào buổi trưa';
+      if (h >= 14 && h < 18) return 'Chào buổi chiều';
+      return 'Chào buổi tối';
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toastBox');
+      const txt = document.getElementById('toastText');
+      if (!box || !txt) return;
+      txt.textContent = msg;
+      box.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
+    }
+
+    function refreshAwakeTimeout() {
+      clearTimeout(awakeTimer);
+      awakeTimer = setTimeout(() => {
+        isConversationAwake = false;
+        if (isMicActive && !isAiSpeaking) setVisualMode('listening');
+      }, 60000);
+    }
+
+    function isCallingAiName(text) {
+      const lower = text.toLowerCase().trim();
+      const plain = stripViTones(text);
+      const aiLower = state.aiName.toLowerCase().trim();
+      const aiPlain = stripViTones(state.aiName);
+      if (
+        lower === aiLower ||
+        lower.includes(`${aiLower} ơi`) ||
+        lower.includes(`chào ${aiLower}`) ||
+        lower.includes(`này ${aiLower}`) ||
+        lower.includes(`alo ${aiLower}`) ||
+        lower.startsWith(`${aiLower} `) ||
+        plain.includes(`${aiPlain} oi`) ||
+        plain.includes(`chao ${aiPlain}`)
+      ) return true;
+      if (aiPlain === 'an') {
+        return plain === 'an' || plain === 'anh' || plain.includes('anh oi') || plain.includes('an oi');
+      }
+      return false;
+    }
+
+    function addHabit(category, content) {
+      const trimmed = content.trim();
+      if (!trimmed) return false;
+      if (state.habits.some((h) => h.content.toLowerCase() === trimmed.toLowerCase())) return false;
+      state.habits.unshift({
+        id: 'h_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+        category,
+        content: trimmed,
+        learnedAt: new Date().toISOString()
+      });
+      saveState();
+      renderHabits();
+      return true;
+    }
+
+    function extractHabitsFromText(text) {
+      const lower = text.toLowerCase();
+      const learned = [];
+      const isQuestion = /\?$/.test(text.trim()) || /\b(gì|nào|đâu|ai|sao)\b/i.test(lower);
+
+      if (!isQuestion) {
+        const nameMatch = text.match(/(?:mình tên là|tôi tên là|gọi mình là)\s+([A-Za-zÀ-ỹ]+(?:\s+[A-Za-zÀ-ỹ]+){0,2})/i);
+        if (nameMatch && nameMatch[1]) {
+          const n = nameMatch[1].trim().replace(/[.,!?]+$/, '');
+          if (n.length >= 2 && n.length <= 25) {
+            state.userName = n;
+            if (addHabit('Tên gọi', `Tên của bạn là ${n}`)) learned.push(`Tên: ${n}`);
+          }
+        }
+      }
+
+      const likeMatch = text.match(/(?:mình thích|tôi thích|rất thích|hay uống|thích uống|thích ăn|ghiền|mê)\s+([^.,;!?]+?)(?=\s+(?:nhưng|mà|vì|nên|rồi)\b|[.,;!?]|$)/i);
+      if (!isQuestion && likeMatch && likeMatch[1]) {
+        const item = likeMatch[1].trim();
+        if (item.length >= 3 && item.length <= 60 && addHabit('Sở thích', `Thích ${item}`)) learned.push(`Thích ${item}`);
+      }
+      if ((lower.includes('thức khuya') || lower.includes('ngủ muộn')) && addHabit('Giờ giấc', 'Hay thức khuya')) {
+        learned.push('Hay thức khuya');
+      }
+      if ((lower.includes('buồn') || lower.includes('mệt') || lower.includes('áp lực')) && addHabit('Tâm trạng', 'Từng chia sẻ thấy mệt/áp lực')) {
+        learned.push('Ghi nhận tâm trạng');
+      }
+      return learned;
+    }
+
+    function setVisualMode(mode, customText) {
+      const statusText = document.getElementById('voiceStatusText');
+      const dot = document.getElementById('micWaveIcon');
+      const headerDot = document.getElementById('statusDot');
+      const awakeBadge = document.getElementById('awakeBadge');
+
+      if (awakeBadge) {
+        awakeBadge.textContent = isConversationAwake ? 'Đang trò chuyện' : 'Chế độ chờ';
+        awakeBadge.className = isConversationAwake
+          ? 'px-2 py-0.5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px]'
+          : 'px-2 py-0.5 rounded-full bg-slate-900 border border-cyan-500/20 text-slate-400 text-[10px]';
+      }
+
+      if (!statusText || !dot) return;
+      if (mode === 'speaking') {
+        targetEnergy = 0.72;
+        dot.className = 'w-2 h-2 rounded-full bg-cyan-300 animate-ping';
+        if (headerDot) headerDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-300 shadow-[0_0_12px_#67e8f9] shrink-0 transition-colors';
+        statusText.textContent = customText || `${state.aiName} đang trả lời...`;
+      } else if (mode === 'listening') {
+        targetEnergy = 0.22;
+        dot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-pulse';
+        if (headerDot) headerDot.className = 'w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_#22d3ee] shrink-0 transition-colors';
+        statusText.textContent = customText || (isConversationAwake ? `Đang nghe ${state.userName}...` : `Đang chờ tiếng gọi "${state.aiName}"...`);
+      } else {
+        targetEnergy = 0.08;
+        dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+        if (headerDot) headerDot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0 transition-colors';
+        statusText.textContent = customText || `Chạm để bật micro gọi "${state.aiName}"`;
+      }
+    }
+
+    function getRankedVietnameseVoices() {
+      if (typeof window.speechSynthesis === 'undefined') return [];
+      const voices = window.speechSynthesis.getVoices() || [];
+      return voices
+        .filter((v) => v.lang && v.lang.toLowerCase().startsWith('vi'))
+        .sort((a, b) => {
+          const s = (v) => ((/natural|online/i.test(v.name) ? 50 : 0) + (/hoaimy|namminh/i.test(v.name) ? 30 : 0) + (/google/i.test(v.name) ? 20 : 0));
+          return s(b) - s(a);
+        });
+    }
+
+    function populateVoiceDropdown() {
+      const sel = document.getElementById('selectVoice');
+      if (!sel) return;
+      const list = getRankedVietnameseVoices();
+      sel.innerHTML = '<option value="">Tự động chọn giọng tự nhiên nhất</option>' +
+        list.map((v) => `<option value="${escapeHtml(v.voiceURI)}">${escapeHtml(v.name)}</option>`).join('');
+      sel.value = state.voiceURI || '';
+    }
+
+    function speakText(text) {
+      if (typeof window.speechSynthesis === 'undefined') return;
+      try {
+        window.speechSynthesis.cancel();
+        const clean = text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim();
+        if (!clean) return;
+
+        if (recognition && isMicActive) {
+          try { recognition.stop(); } catch (e) {}
+        }
+
+        const voices = getRankedVietnameseVoices();
+        const voice = (state.voiceURI && window.speechSynthesis.getVoices().find((v) => v.voiceURI === state.voiceURI)) || voices[0] || null;
+
+        isAiSpeaking = true;
+        setVisualMode('speaking');
+
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = voice ? voice.lang : 'vi-VN';
+        if (voice) u.voice = voice;
+        u.rate = Number(state.voiceRate) || 0.96;
+        u.pitch = Number(state.voicePitch) || 1.03;
+
+        const finishSpeak = () => {
+          isAiSpeaking = false;
+          setVisualMode(isMicActive ? 'listening' : 'idle');
+          if (isMicActive && recognition) {
+            try { recognition.start(); } catch (e) {}
+          }
+        };
+        u.onend = finishSpeak;
+        u.onerror = finishSpeak;
+        window.speechSynthesis.speak(u);
+      } catch (e) {
+        isAiSpeaking = false;
+      }
+    }
+
+    async function fetchOpenWeatherByCoordsOrCity(geo) {
+      const key = (state.weatherApiKey || '').trim();
+      if (!key) return null;
+      const query = geo
+        ? `lat=${geo.lat}&lon=${geo.lon}`
+        : `q=${encodeURIComponent((state.defaultCity || 'Hanoi').trim())}`;
+      try {
+        const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?${query}&appid=${encodeURIComponent(key)}&units=metric&lang=vi`);
+        if (!res.ok) return { error: `Lỗi OpenWeatherMap (${res.status})` };
+        const data = await res.json();
+        return {
+          city: data.name || state.defaultCity || 'Khu vực của bạn',
+          temp: data.main ? data.main.temp : null,
+          humidity: data.main ? data.main.humidity : null,
+          description: data.weather && data.weather[0] ? data.weather[0].description : ''
+        };
+      } catch (e) {
+        return { error: 'Không kết nối được dịch vụ thời tiết.' };
+      }
+    }
+
+    async function requestGeoAndWeather() {
+      if (typeof navigator !== 'undefined' && navigator.geolocation) {
+        const geo = await new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+            () => resolve(null),
+            { timeout: 5000 }
+          );
+        });
+        if (geo) currentGeo = geo;
+      }
+      const w = await fetchOpenWeatherByCoordsOrCity(currentGeo);
+      if (w && !w.error) currentWeather = w;
+      return w;
+    }
+
+    async function callGeminiApi(userText) {
+      const key = (state.geminiApiKey || '').trim();
+      if (!key) return { hasKey: false, text: null, error: null };
+
+      const model = state.geminiModel || 'gemini-2.5-flash';
+      const habitsText = state.habits.length > 0
+        ? state.habits.slice(0, 12).map((h) => h.content).join('; ')
+        : 'Chưa có thói quen nào';
+      const weatherText = currentWeather
+        ? `${currentWeather.city}, ${Math.round(currentWeather.temp)}°C, ${currentWeather.description}`
+        : 'Chưa có dữ liệu thời tiết';
+      const nowStr = new Date().toLocaleString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const styleLabel = PERSONALITY_LABELS[state.personality] || PERSONALITY_LABELS.warm;
+
+      const systemPrompt =
+        `Bạn tên là ${state.aiName}, nói chuyện tự nhiên, thông minh và có chiều sâu như người bạn đồng hành thực thụ. ` +
+        `Người dùng tên là ${state.userName}. Phong cách giao tiếp: ${styleLabel}. Thời gian hiện tại: ${nowStr}. ` +
+        `Thói quen đã học của người dùng: ${habitsText}. Thời tiết hiện tại: ${weatherText}. ` +
+        `Hãy trả lời trực diện, mạch lạc (2-4 câu), dễ nghe khi đọc thành tiếng, không dùng ký tự markdown.`;
+
+      const historyContents = state.messages.slice(-10).map((m) => ({
+        role: m.role === 'user' ? 'user' : 'model',
+        parts: [{ text: m.text }]
+      }));
+      if (historyContents.length === 0 || historyContents[historyContents.length - 1].parts[0].text !== userText) {
+        historyContents.push({ role: 'user', parts: [{ text: userText }] });
+      }
+
+      try {
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_instruction: { parts: [{ text: systemPrompt }] },
+            contents: historyContents
+          })
+        });
+        if (!res.ok) {
+          return { hasKey: true, text: null, error: `Gemini API báo lỗi mã ${res.status}. Bạn kiểm tra lại API Key hoặc hạn mức nhé.` };
+        }
+        const data = await res.json();
+        const parts = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+        const text = parts ? parts.map((p) => p.text || '').join('').trim() : '';
+        return { hasKey: true, text: text || null, error: text ? null : 'Gemini chưa trả về nội dung.' };
+      } catch (e) {
+        return { hasKey: true, text: null, error: 'Không kết nối được với Gemini API lúc này.' };
+      }
+    }
+
+    async function buildReply(userText, calledName) {
+      const lower = userText.toLowerCase();
+      const ai = state.aiName;
+      const user = state.userName;
+
+      if (lower.includes('thời tiết') || lower.includes('vị trí') || lower.includes('ở đâu')) {
+        const w = await requestGeoAndWeather();
+        if (w && !w.error && w.temp !== null) {
+          return `Hiện tại ở ${w.city} đang khoảng ${Math.round(w.temp)} độ C, trời ${w.description}, độ ẩm ${w.humidity} phần trăm.`;
+        }
+        if (w && w.error) return w.error;
+        if (!(state.weatherApiKey || '').trim()) {
+          return 'Bạn hãy mở Cài đặt và nhập API Key của OpenWeatherMap để mình xem thời tiết và vị trí cho bạn nhé.';
+        }
+      }
+
+      const gem = await callGeminiApi(userText);
+      if (gem.text) return gem.text;
+      if (gem.hasKey && gem.error) return gem.error;
+
+      if (calledName) {
+        const w = currentWeather && currentWeather.temp !== null ? ` Ở ${currentWeather.city} đang ${Math.round(currentWeather.temp)} độ.` : '';
+        return `${getTimeGreeting()} ${user}! ${ai} đang nghe đây.${w} Bạn muốn hỏi kiến thức, xem thời tiết hay tâm sự gì nào?`;
+      }
+      if (lower.includes('kể chuyện')) {
+        const s = STORIES[state.storyIndex++ % STORIES.length];
+        saveState();
+        return s;
+      }
+      if (lower.includes('vui') || lower.includes('chuyện cười')) {
+        const j = JOKES[state.jokeIndex++ % JOKES.length];
+        saveState();
+        return j;
+      }
+      if (lower.includes('buồn') || lower.includes('mệt') || lower.includes('tâm sự')) {
+        return `Nghe ${user} nói vậy ${ai} thương quá. Cứ kể hết ra đây, ${ai} đang ngồi lắng nghe bạn đây.`;
+      }
+      return `${ai} đã nghe rõ rồi ${user}. Bạn hãy nhập Gemini API Key trong phần Cài đặt để mình trò chuyện thông minh và nhớ ngữ cảnh sâu hơn nhé.`;
+    }
+
+    function createMessageNode(m) {
+      const wrap = document.createElement('div');
+      if (m.role === 'user') {
+        wrap.className = 'flex justify-end msg-enter';
+        wrap.innerHTML = `<div class="max-w-[85%] bg-cyan-500/20 border border-cyan-400/35 text-cyan-50 rounded-2xl rounded-br-sm px-3.5 py-2 text-xs sm:text-sm leading-relaxed">${escapeHtml(m.text)}</div>`;
+      } else {
+        wrap.className = 'flex justify-start msg-enter';
+        wrap.innerHTML = `<div class="max-w-[88%] bg-slate-900/90 border border-cyan-500/20 text-slate-100 rounded-2xl rounded-bl-sm px-3.5 py-2 text-xs sm:text-sm leading-relaxed">${escapeHtml(m.text)}${m.learnedTag ? `<div class="mt-1 text-[10px] text-amber-300">✨ Đã học: ${escapeHtml(m.learnedTag)}</div>` : ''}</div>`;
+      }
+      return wrap;
+    }
+
+    function appendMessage(m) {
+      const el = document.getElementById('chatMessages');
+      if (!el) return;
+      if (state.messages.length === 1) el.innerHTML = '';
+      el.appendChild(createMessageNode(m));
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    }
+
+    function renderMessages() {
+      const el = document.getElementById('chatMessages');
+      if (!el) return;
+      if (state.messages.length === 0) {
+        el.innerHTML = `<p class="text-center text-xs text-cyan-300/60 py-6">Hãy cất tiếng gọi <strong class="text-cyan-300">"${escapeHtml(state.aiName)} ơi"</strong> để bắt đầu trò chuyện.</p>`;
+        return;
+      }
+      el.innerHTML = '';
+      state.messages.forEach((m) => el.appendChild(createMessageNode(m)));
+      el.scrollTop = el.scrollHeight;
+    }
+
+    async function handleSpokenInput(transcript) {
+      const text = transcript.trim();
+      if (!text) return;
+
+      const calledName = isCallingAiName(text);
+      if (calledName) isConversationAwake = true;
+      if (!isConversationAwake && !calledName) return;
+
+      refreshAwakeTimeout();
+      setVisualMode('listening');
+
+      const userMsg = { id: 'u_' + Date.now(), role: 'user', text, time: new Date().toISOString() };
+      state.messages.push(userMsg);
+      const learned = extractHabitsFromText(text);
+      saveState();
+      appendMessage(userMsg);
+
+      if (learned.length > 0) showToast(`Đã học thói quen: ${learned[0]}`);
+
+      const reply = await buildReply(text, calledName);
+      const aiMsg = {
+        id: 'a_' + Date.now(),
+        role: 'ai',
+        text: reply,
+        learnedTag: learned.join(', ') || null,
+        time: new Date().toISOString()
+      };
+      state.messages.push(aiMsg);
+      saveState();
+      appendMessage(aiMsg);
+      speakText(reply);
+    }
+
+    function renderHabits() {
+      const list = document.getElementById('habitsList');
+      document.getElementById('habitCountBadge').textContent = state.habits.length;
+      document.getElementById('habitTabCount').textContent = state.habits.length;
+      if (!list) return;
+      if (state.habits.length === 0) {
+        list.innerHTML = '<p class="text-center text-xs text-slate-400 py-8">Chưa có thói quen nào. Khi bạn nói chuyện, AI sẽ tự ghi lại.</p>';
+        return;
+      }
+      list.innerHTML = state.habits.map((h) => `
+        <div class="bg-slate-900/80 border border-cyan-500/20 rounded-xl p-2.5 flex items-start justify-between gap-2">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-500/15 text-cyan-300 mb-1">${escapeHtml(h.category)}</span>
+            <p class="text-xs text-slate-200">${escapeHtml(h.content)}</p>
+          </div>
+          <button type="button" title="Xóa thói quen" data-del-habit="${h.id}" class="text-slate-500 hover:text-rose-400 p-1 cursor-pointer"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+        </div>
+      `).join('');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function renderLogs() {
+      const list = document.getElementById('logsList');
+      document.getElementById('logCountBadge').textContent = state.logs.length;
+      if (!list) return;
+      if (state.logs.length === 0) {
+        list.innerHTML = '<p class="text-center text-xs text-slate-400 py-8">Chưa có nhật ký trò chuyện nào được lưu.</p>';
+        return;
+      }
+      list.innerHTML = state.logs.map((l) => `
+        <div class="bg-slate-900/80 border border-cyan-500/20 rounded-xl p-3 space-y-1">
+          <div class="flex justify-between text-[11px] text-cyan-300 font-semibold"><span>${escapeHtml(l.dateLabel)}</span><span>${l.msgCount} câu</span></div>
+          <p class="text-xs text-slate-300">${escapeHtml(l.summary)}</p>
+        </div>
+      `).join('');
+    }
+
+    function initSciFiVisuals() {
+      const orbCanvas = document.getElementById('orbCanvas');
+      const waveCanvas = document.getElementById('waveCanvas');
+      if (!orbCanvas || !waveCanvas) return;
+      const oCtx = orbCanvas.getContext('2d');
+      const wCtx = waveCanvas.getContext('2d');
+
+      const COUNT = 150;
+      const particles = [];
+      for (let i = 0; i < COUNT; i++) {
+        const phi = Math.acos(1 - (2 * (i + 0.5)) / COUNT);
+        const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+        particles.push({ phi, theta, phase: Math.random() * Math.PI * 2 });
+      }
+
+      let t = 0;
+      function draw() {
+        t += 0.018;
+
+        if (audioAnalyser && freqData && !isAiSpeaking && isMicActive) {
+          audioAnalyser.getByteFrequencyData(freqData);
+          let sum = 0;
+          for (let i = 0; i < 24; i++) sum += freqData[i];
+          const micLvl = Math.min(1, sum / (24 * 120));
+          targetEnergy = Math.max(0.16, micLvl);
+        } else if (isAiSpeaking) {
+          targetEnergy = 0.48 + Math.abs(Math.sin(t * 7.5)) * 0.42;
+        }
+        voiceEnergy += (targetEnergy - voiceEnergy) * 0.14;
+
+        const ow = orbCanvas.width;
+        const oh = orbCanvas.height;
+        oCtx.clearRect(0, 0, ow, oh);
+        const cx = ow / 2;
+        const cy = oh / 2;
+        const baseRadius = 92 + voiceEnergy * 30;
+
+        const projected = [];
+        for (let i = 0; i < COUNT; i++) {
+          const p = particles[i];
+          const rotTheta = p.theta + t * 0.65;
+          const r = baseRadius + Math.sin(t * 3 + p.phase) * (2.5 + voiceEnergy * 10);
+          const x = r * Math.sin(p.phi) * Math.cos(rotTheta);
+          const y = r * Math.cos(p.phi);
+          const z = r * Math.sin(p.phi) * Math.sin(rotTheta);
+          const scale = 300 / (300 - z);
+          projected.push({ sx: cx + x * scale, sy: cy + y * scale, z, scale });
+        }
+
+        const front = projected.filter((p) => p.z > -30);
+        oCtx.lineWidth = 0.7;
+        for (let i = 0; i < front.length; i++) {
+          const a = front[i];
+          let links = 0;
+          for (let j = i + 1; j < front.length && links < 3; j++) {
+            const b = front[j];
+            const dx = a.sx - b.sx;
+            const dy = a.sy - b.sy;
+            const dist = dx * dx + dy * dy;
+            if (dist < 1700) {
+              links++;
+              oCtx.strokeStyle = `rgba(34, 211, 238, ${0.22 * (1 - dist / 1700) + voiceEnergy * 0.14})`;
+              oCtx.beginPath();
+              oCtx.moveTo(a.sx, a.sy);
+              oCtx.lineTo(b.sx, b.sy);
+              oCtx.stroke();
+            }
+          }
+        }
+
+        for (let i = 0; i < COUNT; i++) {
+          const pt = projected[i];
+          const alpha = Math.max(0.2, Math.min(1, (pt.z + 100) / 190));
+          const dotSize = Math.max(0.65, pt.scale * (0.95 + voiceEnergy * 0.6));
+          oCtx.fillStyle = `rgba(103, 232, 249, ${alpha})`;
+          oCtx.beginPath();
+          oCtx.arc(pt.sx, pt.sy, dotSize, 0, Math.PI * 2);
+          oCtx.fill();
+        }
+
+        const ww = waveCanvas.width;
+        const wh = waveCanvas.height;
+        wCtx.clearRect(0, 0, ww, wh);
+        const midY = wh / 2;
+
+        for (let layer = 0; layer < 2; layer++) {
+          wCtx.beginPath();
+          wCtx.lineWidth = layer === 0 ? 2 : 1;
+          wCtx.strokeStyle = layer === 0 ? 'rgba(34, 211, 238, 0.92)' : 'rgba(56, 189, 248, 0.4)';
+          for (let x = 0; x <= ww; x += 4) {
+            const normX = (x / ww) * 2 - 1;
+            const envelope = Math.exp(-normX * normX * 3.2);
+            const freq = layer === 0 ? 0.045 : 0.075;
+            const amp = (3 + voiceEnergy * 18) * envelope;
+            const y = midY + Math.sin(x * freq + t * (layer === 0 ? 5.5 : -4.2)) * amp;
+            if (x === 0) wCtx.moveTo(x, y);
+            else wCtx.lineTo(x, y);
+          }
+          wCtx.stroke();
+        }
+
+        animFrameId = requestAnimationFrame(draw);
+      }
+
+      if (animFrameId) cancelAnimationFrame(animFrameId);
+      draw();
+    }
+
+    async function startMicAndSpeech() {
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) {
+            const ctx = new Ctx();
+            const src = ctx.createMediaStreamSource(stream);
+            audioAnalyser = ctx.createAnalyser();
+            audioAnalyser.fftSize = 64;
+            freqData = new Uint8Array(audioAnalyser.frequencyBinCount);
+            src.connect(audioAnalyser);
+          }
+        } catch (e) {}
+      }
+
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        setVisualMode('idle', 'Trình duyệt không hỗ trợ SpeechRecognition');
+        return;
+      }
+      if (!recognition) {
+        recognition = new SpeechRec();
+        recognition.lang = 'vi-VN';
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.onresult = (event) => {
+          let interim = '';
+          let finalStr = '';
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const r = event.results[i];
+            if (r.isFinal) finalStr += r[0].transcript + ' ';
+            else interim += r[0].transcript;
+          }
+          const el = document.getElementById('interimTranscript');
+          if (el) el.textContent = interim ? `"${interim}"` : '';
+          if (finalStr.trim()) {
+            if (el) el.textContent = '';
+            handleSpokenInput(finalStr.trim());
+          }
+        };
+        recognition.onerror = (err) => {
+          if (err && (err.error === 'not-allowed' || err.error === 'service-not-allowed')) {
+            isMicActive = false;
+            setVisualMode('idle', 'Trình duyệt đang chặn micro — hãy cấp quyền hoặc mở qua HTTPS');
+          }
+        };
+        recognition.onend = () => {
+          if (isMicActive && !isAiSpeaking) {
+            try { recognition.start(); } catch (e) {}
+          }
+        };
+      }
+      try {
+        recognition.start();
+        isMicActive = true;
+        setVisualMode('listening');
+      } catch (e) {
+        setVisualMode('idle', `Chạm để bật micro gọi "${state.aiName}"`);
+      }
+    }
+
+    function updateUiLabels() {
+      document.getElementById('headerAiName').textContent = state.aiName;
+      setVisualMode(isAiSpeaking ? 'speaking' : (isMicActive ? 'listening' : 'idle'));
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.lucide) window.lucide.createIcons();
+      initSciFiVisuals();
+      updateUiLabels();
+      renderMessages();
+      renderHabits();
+      renderLogs();
+      populateVoiceDropdown();
+      startMicAndSpeech();
+
+      if (typeof window.speechSynthesis !== 'undefined' && 'onvoiceschanged' in window.speechSynthesis) {
+        window.speechSynthesis.onvoiceschanged = populateVoiceDropdown;
+      }
+
+      document.getElementById('voiceStatusPill').addEventListener('click', () => {
+        if (!isMicActive) startMicAndSpeech();
+      });
+
+      const sidebar = document.getElementById('memorySidebar');
+      const backdrop = document.getElementById('memoryBackdrop');
+      const closeMem = () => { sidebar.classList.add('translate-x-full'); backdrop.classList.add('hidden'); };
+      document.getElementById('btnOpenMemory').addEventListener('click', () => {
+        sidebar.classList.remove('translate-x-full');
+        backdrop.classList.remove('hidden');
+      });
+      document.getElementById('btnCloseMemory').addEventListener('click', closeMem);
+      backdrop.addEventListener('click', closeMem);
+
+      const tabH = document.getElementById('tabHabits');
+      const tabL = document.getElementById('tabLogs');
+      const panH = document.getElementById('panelHabits');
+      const panL = document.getElementById('panelLogs');
+      tabH.addEventListener('click', () => {
+        panH.classList.remove('hidden'); panL.classList.add('hidden');
+        tabH.className = 'py-2 px-3 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/30 transition';
+        tabL.className = 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-400 hover:text-cyan-200 transition';
+      });
+      tabL.addEventListener('click', () => {
+        panL.classList.remove('hidden'); panH.classList.add('hidden');
+        tabL.className = 'py-2 px-3 rounded-lg text-xs font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/30 transition';
+        tabH.className = 'py-2 px-3 rounded-lg text-xs font-semibold text-slate-400 hover:text-cyan-200 transition';
+      });
+
+      document.getElementById('habitsList').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-del-habit]');
+        if (!btn) return;
+        state.habits = state.habits.filter((h) => h.id !== btn.getAttribute('data-del-habit'));
+        saveState();
+        renderHabits();
+      });
+
+      document.getElementById('btnSaveSession').addEventListener('click', () => {
+        if (state.messages.length === 0) return showToast('Chưa có lời thoại nào để lưu.');
+        const firstUser = state.messages.find((m) => m.role === 'user');
+        state.logs.unshift({
+          id: 'l_' + Date.now(),
+          dateLabel: new Date().toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }),
+          msgCount: state.messages.length,
+          summary: firstUser ? `"${firstUser.text.slice(0, 50)}"` : 'Cuộc trò chuyện ngắn'
+        });
+        state.messages = [];
+        isConversationAwake = false;
+        clearTimeout(awakeTimer);
+        saveState();
+        renderLogs();
+        renderMessages();
+        updateUiLabels();
+        showToast('Đã lưu nhật ký trò chuyện.');
+      });
+
+      const modal = document.getElementById('settingsModal');
+      const inpAi = document.getElementById('inputAiName');
+      const inpUser = document.getElementById('inputUserName');
+      const selPers = document.getElementById('selectPersonality');
+      const inpGemKey = document.getElementById('inputGeminiKey');
+      const selGemModel = document.getElementById('selectGeminiModel');
+      const inpWeatherKey = document.getElementById('inputWeatherKey');
+      const inpDefCity = document.getElementById('inputDefaultCity');
+      const selVoice = document.getElementById('selectVoice');
+      const rngRate = document.getElementById('rangeVoiceRate');
+      const rngPitch = document.getElementById('rangeVoicePitch');
+
+      rngRate.addEventListener('input', () => { document.getElementById('voiceRateValue').textContent = Number(rngRate.value).toFixed(2) + 'x'; });
+      rngPitch.addEventListener('input', () => { document.getElementById('voicePitchValue').textContent = Number(rngPitch.value).toFixed(2); });
+
+      document.getElementById('btnTestVoice').addEventListener('click', () => {
+        state.voiceURI = selVoice.value;
+        state.voiceRate = Number(rngRate.value);
+        state.voicePitch = Number(rngPitch.value);
+        speakText(`Chào ${inpUser.value.trim() || state.userName}, hệ thống giọng nói đã sẵn sàng.`);
+      });
+
+      document.getElementById('btnOpenSettings').addEventListener('click', () => {
+        populateVoiceDropdown();
+        inpAi.value = state.aiName;
+        inpUser.value = state.userName;
+        selPers.value = state.personality;
+        inpGemKey.value = state.geminiApiKey || '';
+        selGemModel.value = state.geminiModel || 'gemini-2.5-flash';
+        inpWeatherKey.value = state.weatherApiKey || '';
+        inpDefCity.value = state.defaultCity || 'Hanoi';
+        selVoice.value = state.voiceURI || '';
+        rngRate.value = state.voiceRate;
+        rngPitch.value = state.voicePitch;
+        document.getElementById('voiceRateValue').textContent = Number(state.voiceRate).toFixed(2) + 'x';
+        document.getElementById('voicePitchValue').textContent = Number(state.voicePitch).toFixed(2);
+        modal.classList.remove('hidden');
+      });
+      document.getElementById('btnCloseSettings').addEventListener('click', () => modal.classList.add('hidden'));
+
+      document.getElementById('btnExportConfig').addEventListener('click', async () => {
+        const payload = JSON.stringify({
+          aiName: inpAi.value.trim() || state.aiName,
+          userName: inpUser.value.trim() || state.userName,
+          personality: selPers.value,
+          geminiApiKey: inpGemKey.value.trim(),
+          geminiModel: selGemModel.value,
+          weatherApiKey: inpWeatherKey.value.trim(),
+          defaultCity: inpDefCity.value.trim() || 'Hanoi',
+          voiceURI: selVoice.value,
+          voiceRate: Number(rngRate.value),
+          voicePitch: Number(rngPitch.value),
+          habits: state.habits
+        });
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(payload);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = payload;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          showToast('Đã sao chép cấu hình để dán sang thiết bị khác.');
+        } catch (e) {
+          showToast('Không thể tự sao chép, hãy kiểm tra quyền clipboard.');
+        }
+      });
+
+      const importWrap = document.getElementById('importConfigWrap');
+      const importInput = document.getElementById('importConfigInput');
+      document.getElementById('btnToggleImport').addEventListener('click', () => {
+        importWrap.classList.toggle('hidden');
+      });
+
+      document.getElementById('btnApplyImport').addEventListener('click', () => {
+        try {
+          const parsed = JSON.parse(importInput.value.trim());
+          if (!parsed || typeof parsed !== 'object') throw new Error('Invalid');
+          state = {
+            ...state,
+            aiName: parsed.aiName || state.aiName,
+            userName: parsed.userName || state.userName,
+            personality: parsed.personality || state.personality,
+            geminiApiKey: parsed.geminiApiKey || '',
+            geminiModel: parsed.geminiModel || state.geminiModel,
+            weatherApiKey: parsed.weatherApiKey || '',
+            defaultCity: parsed.defaultCity || state.defaultCity,
+            voiceURI: parsed.voiceURI || '',
+            voiceRate: Number(parsed.voiceRate) || 0.96,
+            voicePitch: Number(parsed.voicePitch) || 1.03,
+            habits: Array.isArray(parsed.habits) ? parsed.habits : state.habits
+          };
+          saveState();
+          inpAi.value = state.aiName;
+          inpUser.value = state.userName;
+          selPers.value = state.personality;
+          inpGemKey.value = state.geminiApiKey;
+          selGemModel.value = state.geminiModel;
+          inpWeatherKey.value = state.weatherApiKey;
+          inpDefCity.value = state.defaultCity;
+          selVoice.value = state.voiceURI;
+          rngRate.value = state.voiceRate;
+          rngPitch.value = state.voicePitch;
+          document.getElementById('voiceRateValue').textContent = Number(state.voiceRate).toFixed(2) + 'x';
+          document.getElementById('voicePitchValue').textContent = Number(state.voicePitch).toFixed(2);
+          updateUiLabels();
+          renderHabits();
+          renderMessages();
+          importInput.value = '';
+          importWrap.classList.add('hidden');
+          showToast('Đã nhập cấu hình thành công.');
+        } catch (e) {
+          showToast('Chuỗi cấu hình JSON không hợp lệ.');
+        }
+      });
+      document.getElementById('btnSaveSettings').addEventListener('click', () => {
+        state.aiName = inpAi.value.trim() || 'An';
+        state.userName = inpUser.value.trim() || 'Bạn';
+        state.personality = selPers.value;
+        state.geminiApiKey = inpGemKey.value.trim();
+        state.geminiModel = selGemModel.value;
+        state.weatherApiKey = inpWeatherKey.value.trim();
+        state.defaultCity = inpDefCity.value.trim() || 'Hanoi';
+        state.voiceURI = selVoice.value;
+        state.voiceRate = Number(rngRate.value);
+        state.voicePitch = Number(rngPitch.value);
+        saveState();
+        updateUiLabels();
+        renderMessages();
+        modal.classList.add('hidden');
+        showToast('Đã lưu cài đặt.');
+      });
+
+      let resetArmed = false;
+      const btnReset = document.getElementById('btnResetConfirm');
+      btnReset.addEventListener('click', () => {
+        if (!resetArmed) {
+          resetArmed = true;
+          btnReset.textContent = 'Bấm lần nữa để xác nhận xóa';
+          setTimeout(() => { resetArmed = false; btnReset.textContent = 'Xóa toàn bộ trí nhớ'; }, 3500);
+          return;
+        }
+        resetArmed = false;
+        btnReset.textContent = 'Xóa toàn bộ trí nhớ';
+        state = { ...DEFAULT_STATE };
+        isConversationAwake = false;
+        clearTimeout(awakeTimer);
+        saveState();
+        updateUiLabels();
+        renderHabits();
+        renderLogs();
+        renderMessages();
+        modal.classList.add('hidden');
+        showToast('Đã làm mới toàn bộ trí nhớ.');
+      });
+    });
+  </script>
+</body>
+</html>
