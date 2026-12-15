@@ -1,0 +1,1058 @@
+// Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
+
+function createMessageNode(m) {
+  const wrap = document.createElement('div');
+  if (m.role === 'user') {
+    wrap.className = 'flex justify-end msg-enter';
+    const imgBadge = m.hasImage ? '<div class="text-[10px] text-cyan-300/90 mb-0.5">📷 Đã đính kèm ảnh</div>' : '';
+    wrap.innerHTML = `<div class="max-w-[85%] bg-cyan-500/20 border border-cyan-400/35 text-cyan-50 rounded-2xl rounded-br-sm px-3.5 py-2 text-xs sm:text-sm leading-relaxed">${imgBadge}${escapeHtml(m.text)}</div>`;
+  } else {
+    wrap.className = 'flex justify-start msg-enter';
+    const routeBadge = m.routeTag
+      ? `<span class="inline-block mr-1.5 px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/25 text-[9px] font-medium text-cyan-300 align-middle">${escapeHtml(m.routeTag)}</span>`
+      : '';
+    wrap.innerHTML = `<div class="max-w-[88%] bg-slate-900/90 border border-cyan-500/20 text-slate-100 rounded-2xl rounded-bl-sm px-3.5 py-2 text-xs sm:text-sm leading-relaxed">${routeBadge}${escapeHtml(m.text)}${m.learnedTag ? `<div class="mt-1 text-[10px] text-amber-300">✨ Đã học: ${escapeHtml(m.learnedTag)}</div>` : ''}</div>`;
+  }
+  return wrap;
+}
+
+function appendMessage(m) {
+  const el = document.getElementById('chatMessages');
+  if (!el) return;
+  if (state.messages.length === 1) el.innerHTML = '';
+  el.appendChild(createMessageNode(m));
+  el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+}
+
+function renderMessages() {
+  const el = document.getElementById('chatMessages');
+  if (!el) return;
+  if (state.messages.length === 0) {
+    el.innerHTML = `<p class="text-center text-xs text-cyan-300/60 py-6">Hãy cất tiếng gọi <strong class="text-cyan-300">"${escapeHtml(state.aiName)} ơi"</strong> để bắt đầu trò chuyện.</p>`;
+    return;
+  }
+  el.innerHTML = '';
+  state.messages.forEach((m) => el.appendChild(createMessageNode(m)));
+  el.scrollTop = el.scrollHeight;
+}
+
+function clearPendingImage() {
+  pendingImageAttachment = null;
+  const bar = document.getElementById('imagePreviewBar');
+  const thumb = document.getElementById('imagePreviewThumb');
+  const fileInp = document.getElementById('cameraFileInput');
+  if (bar) bar.classList.add('hidden');
+  if (thumb) thumb.src = '';
+  if (fileInp) fileInp.value = '';
+}
+
+function compressImageFile(file, maxDim = 1280, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không đọc được file ảnh'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Định dạng ảnh không hỗ trợ'));
+      img.onload = () => {
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) {
+            h = Math.round((h * maxDim) / w);
+            w = maxDim;
+          } else {
+            w = Math.round((w * maxDim) / h);
+            h = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const base64Data = dataUrl.split(',')[1] || '';
+        resolve({ mimeType: 'image/jpeg', base64Data, previewUrl: dataUrl, name: file.name || 'image.jpg' });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+let ytPlayer = null;
+let ytApiLoadingPromise = null;
+let isMusicPlaying = false;
+
+function loadYouTubeIframeApi() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (ytApiLoadingPromise) return ytApiLoadingPromise;
+  ytApiLoadingPromise = new Promise((resolve) => {
+    const prevReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prevReady === 'function') prevReady();
+      resolve();
+    };
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(tag);
+  });
+  return ytApiLoadingPromise;
+}
+
+function setMusicPlayingUi(playing) {
+  isMusicPlaying = Boolean(playing);
+  const stage = document.getElementById('musicStage');
+  const btn = document.getElementById('btnMusicPlayPause');
+  if (stage) stage.classList.toggle('is-playing', isMusicPlaying);
+  if (btn) {
+    btn.innerHTML = isMusicPlaying
+      ? '<i data-lucide="pause" class="w-3.5 h-3.5"></i><span id="musicPlayPauseLabel">Tạm dừng</span>'
+      : '<i data-lucide="play" class="w-3.5 h-3.5"></i><span id="musicPlayPauseLabel">Phát tiếp</span>';
+    if (window.lucide) window.lucide.createIcons();
+  }
+}
+
+function stopYouTubeMusicMode() {
+  try {
+    if (ytPlayer && typeof ytPlayer.stopVideo === 'function') ytPlayer.stopVideo();
+  } catch (e) {}
+  setMusicPlayingUi(false);
+  const musicStage = document.getElementById('musicStage');
+  const orbStage = document.getElementById('orbStage');
+  if (musicStage) musicStage.classList.add('hidden');
+  if (orbStage) orbStage.classList.remove('hidden');
+  if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(300);
+}
+
+
+function getWeatherLucideName(weatherId, isDay) {
+  const id = Number(weatherId) || 800;
+  if (id >= 200 && id < 300) return 'cloud-lightning';
+  if (id >= 300 && id < 600) return 'cloud-rain';
+  if (id >= 600 && id < 700) return 'cloud-snow';
+  if (id >= 700 && id < 800) return 'cloud-fog';
+  if (id === 800) return isDay === false ? 'moon' : 'sun';
+  return isDay === false ? 'cloud-moon' : 'cloud-sun';
+}
+
+function renderWeatherStage(w) {
+  if (!w || w.error) return;
+  const locText = document.getElementById('weatherLocationText');
+  const tempEl = document.getElementById('weatherTemp');
+  const descEl = document.getElementById('weatherDescLine');
+  const humEl = document.getElementById('weatherHumidity');
+  const windEl = document.getElementById('weatherWind');
+  const visEl = document.getElementById('weatherVisibility');
+  const heroIcon = document.getElementById('weatherHeroIcon');
+
+  const sourceLabel = w.source === 'gps' ? 'Đang bật định vị' : 'Thành phố mặc định';
+  if (locText) locText.textContent = `${w.city || 'Khu vực của bạn'} • ${sourceLabel}`;
+  if (tempEl) tempEl.textContent = w.temp !== null && w.temp !== undefined ? `${Math.round(w.temp)}°C` : '--°C';
+
+  const parts = [];
+  if (w.description) parts.push(w.description);
+  if (w.feelsLike !== null && w.feelsLike !== undefined) parts.push(`Cảm giác ${Math.round(w.feelsLike)}°C`);
+  if (descEl) descEl.textContent = parts.join(' • ') || 'Thời tiết hiện tại';
+
+  if (humEl) humEl.textContent = w.humidity !== null && w.humidity !== undefined ? `${w.humidity}%` : '--%';
+  if (windEl) windEl.textContent = w.windKmh !== null && w.windKmh !== undefined ? `${w.windKmh} km/h` : '-- km/h';
+  if (visEl) visEl.textContent = w.visibilityKm !== null && w.visibilityKm !== undefined ? `${w.visibilityKm} km` : '-- km';
+
+  if (heroIcon) {
+    const iconName = getWeatherLucideName(w.weatherId, w.isDay);
+    heroIcon.innerHTML = `<i data-lucide="${iconName}" class="w-10 h-10"></i>`;
+    if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+  }
+  if (typeof startWeatherFx === 'function') {
+    startWeatherFx(w.weatherId, w.isDay);
+  }
+}
+
+function stopWeatherMode(skipOrbRestore = false) {
+  if (typeof stopWeatherLocationWatch === 'function') stopWeatherLocationWatch();
+  if (typeof stopWeatherFx === 'function') stopWeatherFx();
+  const weatherStage = document.getElementById('weatherStage');
+  const orbStage = document.getElementById('orbStage');
+  const musicStage = document.getElementById('musicStage');
+  if (weatherStage) weatherStage.classList.add('hidden');
+  if (!skipOrbRestore && orbStage && (!musicStage || musicStage.classList.contains('hidden'))) {
+    orbStage.classList.remove('hidden');
+  }
+}
+
+function openWeatherMode(initialWeather) {
+  const musicStage = document.getElementById('musicStage');
+  if (musicStage && !musicStage.classList.contains('hidden')) {
+    if (typeof stopYouTubeMusicMode === 'function') stopYouTubeMusicMode();
+  }
+  const orbStage = document.getElementById('orbStage');
+  const weatherStage = document.getElementById('weatherStage');
+  if (orbStage) orbStage.classList.add('hidden');
+  if (weatherStage) weatherStage.classList.remove('hidden');
+
+  if (initialWeather) renderWeatherStage(initialWeather);
+
+  if (typeof startWeatherLocationWatch === 'function') {
+    startWeatherLocationWatch(async (newGeo) => {
+      if (typeof fetchOpenWeatherByCoordsOrCity === 'function') {
+        const fresh = await fetchOpenWeatherByCoordsOrCity(newGeo);
+        if (fresh && !fresh.error) {
+          currentWeather = fresh;
+          renderWeatherStage(fresh);
+        }
+      }
+    });
+  }
+}
+
+async function openYouTubeMusicMode(track) {
+  if (!track || !track.videoId) return;
+  if (typeof stopAllSpeech === 'function') stopAllSpeech();
+  if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
+  if (typeof stopWeatherMode === 'function') stopWeatherMode(true);
+
+  const orbStage = document.getElementById('orbStage');
+  const musicStage = document.getElementById('musicStage');
+  const thumb = document.getElementById('musicThumb');
+  const title = document.getElementById('musicTitle');
+  const channel = document.getElementById('musicChannel');
+  const ext = document.getElementById('btnMusicExternal');
+
+  if (thumb) thumb.src = track.thumb || 'assets/dj-player.png';
+  if (title) title.textContent = track.title || 'Đang phát nhạc';
+  if (channel) channel.textContent = track.channel || 'YouTube';
+  if (ext) ext.href = track.url || `https://www.youtube.com/watch?v=${track.videoId}`;
+  if (orbStage) orbStage.classList.add('hidden');
+  if (musicStage) musicStage.classList.remove('hidden');
+  setMusicPlayingUi(true);
+
+  await loadYouTubeIframeApi();
+  if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+    ytPlayer.loadVideoById(track.videoId);
+  } else {
+    ytPlayer = new window.YT.Player('ytPlayerHost', {
+      height: '1',
+      width: '1',
+      videoId: track.videoId,
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+      events: {
+        onReady: (ev) => {
+          try { ev.target.playVideo(); } catch (e) {}
+        },
+        onStateChange: (ev) => {
+          if (!window.YT || !window.YT.PlayerState) return;
+          if (ev.data === window.YT.PlayerState.PLAYING) setMusicPlayingUi(true);
+          else if (ev.data === window.YT.PlayerState.PAUSED) setMusicPlayingUi(false);
+          else if (ev.data === window.YT.PlayerState.ENDED) setMusicPlayingUi(false);
+        }
+      }
+    });
+  }
+}
+
+async function handleSpokenInput(transcript) {
+  const text = transcript.trim();
+  if (!text || isProcessingReply) return;
+  if (text.toLowerCase() === lastHandledText.toLowerCase() && Date.now() - lastHandledAt < 2500) {
+    return;
+  }
+  lastHandledText = text;
+  lastHandledAt = Date.now();
+
+  const calledName = isCallingAiName(text);
+  if (calledName || manualMicMode) isConversationAwake = true;
+  if (!isConversationAwake && !calledName && !manualMicMode) return;
+
+  isProcessingReply = true;
+  refreshAwakeTimeout();
+  setVisualMode('listening');
+
+  const activeImage = pendingImageAttachment;
+  if (activeImage) clearPendingImage();
+  const userMsg = { id: 'u_' + Date.now(), role: 'user', text, hasImage: Boolean(activeImage), time: new Date().toISOString() };
+  state.messages.push(userMsg);
+  const learned = extractHabitsFromText(text);
+  saveState();
+  appendMessage(userMsg);
+
+  if (learned.length > 0) showToast(`Đã ghi nhớ: ${learned[0]}`);
+
+  try {
+    if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
+    setVisualMode('thinking');
+    const replyObj = await buildReply(text, calledName, activeImage);
+    const reply = replyObj.text;
+    const isErrReply = /^(Gemini API báo lỗi|Lỗi OpenWeatherMap|Không kết nối được)/.test(reply);
+    const aiMsg = {
+      id: 'a_' + Date.now(),
+      role: 'ai',
+      text: reply,
+      routeTag: replyObj.routeTag || null,
+      learnedTag: learned.join(', ') || null,
+      time: new Date().toISOString()
+    };
+    state.messages.push(aiMsg);
+    saveState();
+    appendMessage(aiMsg);
+    if (isErrReply) {
+      setVisualMode('error', reply.slice(0, 42));
+      setTimeout(() => {
+        if (!isAiSpeaking) setVisualMode(isMicActive ? 'listening' : 'idle');
+      }, 3500);
+    }
+    if (replyObj.openWeatherStage && replyObj.weatherData) {
+      openWeatherMode(replyObj.weatherData);
+    }
+    if (replyObj.musicTrack) {
+      await openYouTubeMusicMode(replyObj.musicTrack);
+    } else if (replyObj.spokenAlready) {
+      lastAiSpokeText = reply;
+      if (replyObj.remainingMs > 0) {
+        const waitMs = Math.max(450, replyObj.remainingMs + 200);
+        clearTimeout(window._speakSafetyTimer);
+        window._speakSafetyTimer = setTimeout(() => {
+          isAiSpeaking = false;
+          setVisualMode(isMicActive ? 'listening' : 'idle');
+          if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(450);
+        }, waitMs);
+      }
+    } else {
+      speakText(reply);
+    }
+
+    // Background smart memory extraction via Gemini every 2 user turns (or rich sharing)
+    userTurnCountSinceMemory += 1;
+    if ((state.geminiApiKey || '').trim() && !isErrReply && (userTurnCountSinceMemory >= 2 || text.length >= 35)) {
+      userTurnCountSinceMemory = 0;
+      extractSmartMemoryWithGemini(state.messages.slice(-6)).then((smartAdded) => {
+        if (smartAdded.length > 0) showToast(`✨ Bộ nhớ AI: ${smartAdded[0]}`);
+      });
+    }
+  } finally {
+    isProcessingReply = false;
+  }
+}
+
+function renderHabits() {
+  const list = document.getElementById('habitsList');
+  document.getElementById('habitCountBadge').textContent = state.habits.length;
+  document.getElementById('habitTabCount').textContent = state.habits.length;
+  if (!list) return;
+  if (state.habits.length === 0) {
+    list.innerHTML = '<p class="text-center text-xs text-slate-400 py-8">Chưa có thói quen nào. Khi bạn nói chuyện, AI sẽ tự ghi lại.</p>';
+    return;
+  }
+  list.innerHTML = state.habits.map((h) => `
+    <div class="bg-slate-900/80 border border-cyan-500/20 rounded-xl p-2.5 flex items-start justify-between gap-2">
+      <div>
+        <span class="inline-block px-2 py-0.5 rounded text-[10px] font-semibold bg-cyan-500/15 text-cyan-300 mb-1">${escapeHtml(h.category)}</span>
+        <p class="text-xs text-slate-200">${escapeHtml(h.content)}</p>
+      </div>
+      <button type="button" title="Xóa thói quen" data-del-habit="${h.id}" class="text-slate-500 hover:text-rose-400 p-1 cursor-pointer"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+    </div>
+  `).join('');
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function renderLogs() {
+  const list = document.getElementById('logsList');
+  document.getElementById('logCountBadge').textContent = state.logs.length;
+  if (!list) return;
+  if (state.logs.length === 0) {
+    list.innerHTML = '<p class="text-center text-xs text-slate-400 py-8">Chưa có nhật ký trò chuyện nào được lưu.</p>';
+    return;
+  }
+  list.innerHTML = state.logs.map((l) => `
+    <div class="bg-slate-900/80 border border-cyan-500/20 rounded-xl p-3 space-y-1">
+      <div class="flex justify-between text-[11px] text-cyan-300 font-semibold"><span>${escapeHtml(l.dateLabel)}</span><span>${l.msgCount} câu</span></div>
+      <p class="text-xs text-slate-300">${escapeHtml(l.summary)}</p>
+    </div>
+  `).join('');
+}
+
+function renderLearnings() {
+  const list = document.getElementById('learningsList');
+  const badge = document.getElementById('learnCountBadge');
+  const items = state.learnings || [];
+  if (badge) badge.textContent = items.length;
+  if (!list) return;
+  if (items.length === 0) {
+    list.innerHTML = '<p class="text-center text-xs text-slate-400 py-8">Chưa có bài học nào. Dán link, chọn file hoặc dán đoạn chia sẻ để AI học cách nói chuyện tự nhiên hơn.</p>';
+    return;
+  }
+  list.innerHTML = items.map((item) => `
+    <div class="bg-slate-900/80 border border-cyan-500/20 rounded-xl p-2.5 space-y-1.5">
+      <div class="flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <span class="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-purple-500/20 text-purple-200 mb-1">${escapeHtml(item.source || 'Văn bản')}</span>
+          <p class="text-xs font-semibold text-cyan-100 truncate">${escapeHtml(item.title)}</p>
+        </div>
+        <button type="button" title="Xóa bài học" data-del-learn="${item.id}" class="text-slate-500 hover:text-rose-400 p-1 cursor-pointer shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+      </div>
+      ${item.speakingStyle ? `<p class="text-[11px] text-cyan-300/90"><strong class="text-cyan-200">Văn phong:</strong> ${escapeHtml(item.speakingStyle)}</p>` : ''}
+      ${item.keyTakeaways ? `<p class="text-[11px] text-slate-300"><strong class="text-slate-200">Ý chính:</strong> ${escapeHtml(item.keyTakeaways)}</p>` : ''}
+    </div>
+  `).join('');
+  if (window.lucide) window.lucide.createIcons();
+}
+
+
+function updateUiLabels() {
+  document.getElementById('headerAiName').textContent = state.aiName;
+  setVisualMode(isAiSpeaking ? 'speaking' : (isMicActive ? 'listening' : 'idle'));
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (window.lucide) window.lucide.createIcons();
+  initSciFiVisuals();
+  updateUiLabels();
+  renderMessages();
+  renderHabits();
+  renderLogs();
+  renderLearnings();
+  populateVoiceDropdown();
+  startMicAndSpeech();
+  if (typeof isCloudSyncConfigured === 'function' && isCloudSyncConfigured()) {
+    syncNow(true);
+  }
+
+  if (typeof window.speechSynthesis !== 'undefined' && 'onvoiceschanged' in window.speechSynthesis) {
+    window.speechSynthesis.onvoiceschanged = populateVoiceDropdown;
+  }
+
+  document.getElementById('voiceStatusPill').addEventListener('click', () => {
+    stopAllSpeech();
+    unlockAudioPlayback();
+    consecutiveSpeechErrors = 0;
+    isAiSpeaking = false;
+    isConversationAwake = true;
+    refreshAwakeTimeout();
+    if (recognition) {
+      try { recognition.stop(); } catch (e) {}
+    }
+    setTimeout(() => startMicAndSpeech(), 120);
+  });
+
+  const chatPanel = document.getElementById('chatPanel');
+  const orbCanvasEl = document.getElementById('orbCanvas');
+  const btnToggleChat = document.getElementById('btnToggleChatSize');
+  const chatMessagesEl = document.getElementById('chatMessages');
+  const btnMicToggle = document.getElementById('btnMicToggle');
+
+  function setChatExpanded(expanded) {
+    isChatExpanded = expanded;
+    if (expanded) {
+      chatPanel.className = 'w-full h-[46vh] sm:h-72 shrink-0 flex flex-col rounded-3xl border border-cyan-400/35 bg-slate-950/80 backdrop-blur-md overflow-hidden transition-all duration-300 ease-out';
+      if (chatMessagesEl) chatMessagesEl.classList.remove('hidden');
+      orbCanvasEl.className = 'w-40 h-40 sm:w-52 sm:h-52 transition-all duration-300';
+      if (btnToggleChat) btnToggleChat.innerHTML = '<i data-lucide="chevron-down" class="w-4 h-4"></i>';
+    } else {
+      chatPanel.className = 'w-full shrink-0 flex flex-col rounded-3xl border border-cyan-500/20 bg-slate-950/65 backdrop-blur-md overflow-hidden transition-all duration-300 ease-out';
+      if (chatMessagesEl) chatMessagesEl.classList.add('hidden');
+      orbCanvasEl.className = 'w-72 h-72 sm:w-96 sm:h-96 transition-all duration-300';
+      if (btnToggleChat) btnToggleChat.innerHTML = '<i data-lucide="chevron-up" class="w-4 h-4"></i>';
+    }
+    if (window.lucide) window.lucide.createIcons();
+    setTimeout(() => {
+      const el = document.getElementById('chatMessages');
+      if (el) el.scrollTop = el.scrollHeight;
+    }, 220);
+  }
+
+  if (btnMicToggle) {
+    btnMicToggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      stopAllSpeech();
+      unlockAudioPlayback();
+      consecutiveSpeechErrors = 0;
+      isAiSpeaking = false;
+      manualMicMode = !manualMicMode;
+      if (manualMicMode) {
+        isConversationAwake = true;
+        clearTimeout(awakeTimer);
+        showToast(`Đã bật chế độ nói trực tiếp (không cần gọi "${state.aiName}")`);
+        if (recognition) {
+          try { recognition.stop(); } catch (err) {}
+        }
+        setTimeout(() => startMicAndSpeech(), 120);
+      } else {
+        isConversationAwake = false;
+        showToast(`Đã quay về chế độ gọi tên "${state.aiName} ơi"`);
+      }
+      setVisualMode(isMicActive ? 'listening' : 'idle');
+    });
+  }
+
+  btnToggleChat.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setChatExpanded(!isChatExpanded);
+  });
+
+  document.getElementById('orbStage').addEventListener('click', (e) => {
+    if (e.target.closest('#voiceStatusPill')) return;
+    if (isChatExpanded) setChatExpanded(false);
+  });
+
+  document.getElementById('manualChatInput').addEventListener('focus', () => {
+    if (!isChatExpanded) setChatExpanded(true);
+    setTimeout(() => {
+      const el = document.getElementById('chatMessages');
+      if (el) el.scrollTop = el.scrollHeight;
+    }, 300);
+  });
+
+  document.getElementById('manualChatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    unlockAudioPlayback();
+    const inp = document.getElementById('manualChatInput');
+    let val = inp.value.trim();
+    if (!val && pendingImageAttachment) {
+      val = 'Hãy xem ảnh này và mô tả hoặc giải thích ngắn gọn giúp mình.';
+    }
+    if (!val) return;
+    inp.value = '';
+    isConversationAwake = true;
+    handleSpokenInput(val);
+  });
+
+  const camInput = document.getElementById('cameraFileInput');
+  const btnClearImg = document.getElementById('btnClearImage');
+  if (camInput) {
+    camInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const compressed = await compressImageFile(file);
+        pendingImageAttachment = compressed;
+        const bar = document.getElementById('imagePreviewBar');
+        const thumb = document.getElementById('imagePreviewThumb');
+        const lbl = document.getElementById('imagePreviewLabel');
+        if (thumb) thumb.src = compressed.previewUrl;
+        if (lbl) lbl.textContent = 'Đã đính kèm ảnh — hãy nói hoặc gõ câu hỏi';
+        if (bar) bar.classList.remove('hidden');
+        isConversationAwake = true;
+        refreshAwakeTimeout();
+        showToast('Đã đính kèm ảnh! Hãy nói hoặc bấm Gửi để An xem.');
+      } catch (err) {
+        showToast('Không xử lý được ảnh này, bạn thử ảnh khác nhé.');
+      }
+    });
+  }
+  if (btnClearImg) {
+    btnClearImg.addEventListener('click', clearPendingImage);
+  }
+
+  const btnMusicPP = document.getElementById('btnMusicPlayPause');
+  const btnMusicStop = document.getElementById('btnMusicStop');
+  const btnMusicClose = document.getElementById('btnMusicClose');
+  if (btnMusicPP) {
+    btnMusicPP.addEventListener('click', () => {
+      if (!ytPlayer) return;
+      try {
+        if (isMusicPlaying) {
+          ytPlayer.pauseVideo();
+          setMusicPlayingUi(false);
+        } else {
+          ytPlayer.playVideo();
+          setMusicPlayingUi(true);
+        }
+      } catch (e) {}
+    });
+  }
+  if (btnMusicStop) btnMusicStop.addEventListener('click', stopYouTubeMusicMode);
+  if (btnMusicClose) btnMusicClose.addEventListener('click', stopYouTubeMusicMode);
+
+  const btnWeatherClose = document.getElementById('btnWeatherClose');
+  const btnWeatherRefresh = document.getElementById('btnWeatherRefresh');
+  if (btnWeatherClose) btnWeatherClose.addEventListener('click', () => stopWeatherMode());
+  if (btnWeatherRefresh) {
+    btnWeatherRefresh.addEventListener('click', async () => {
+      if (typeof requestGeoAndWeather === 'function') {
+        const w = await requestGeoAndWeather();
+        if (w && !w.error) {
+          renderWeatherStage(w);
+          showToast('Đã cập nhật vị trí & thời tiết mới nhất.');
+        } else if (w && w.error) {
+          showToast(w.error);
+        }
+      }
+    });
+  }
+  window.addEventListener('pagehide', () => {
+    if (typeof stopWeatherLocationWatch === 'function') stopWeatherLocationWatch();
+  });
+
+  const sidebar = document.getElementById('memorySidebar');
+  const backdrop = document.getElementById('memoryBackdrop');
+  const closeMem = () => { sidebar.classList.add('translate-x-full'); backdrop.classList.add('hidden'); };
+  document.getElementById('btnOpenMemory').addEventListener('click', () => {
+    sidebar.classList.remove('translate-x-full');
+    backdrop.classList.remove('hidden');
+  });
+  document.getElementById('btnCloseMemory').addEventListener('click', closeMem);
+  backdrop.addEventListener('click', closeMem);
+
+  const tabH = document.getElementById('tabHabits');
+  const tabL = document.getElementById('tabLogs');
+  const tabLn = document.getElementById('tabLearn');
+  const panH = document.getElementById('panelHabits');
+  const panL = document.getElementById('panelLogs');
+  const panLn = document.getElementById('panelLearn');
+  const activeTabCls = 'py-2 px-2 rounded-lg text-[11px] font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/30 transition';
+  const idleTabCls = 'py-2 px-2 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-cyan-200 transition';
+
+  function switchMemoryTab(which) {
+    panH.classList.toggle('hidden', which !== 'habits');
+    panL.classList.toggle('hidden', which !== 'logs');
+    panLn.classList.toggle('hidden', which !== 'learn');
+    tabH.className = which === 'habits' ? activeTabCls : idleTabCls;
+    tabL.className = which === 'logs' ? activeTabCls : idleTabCls;
+    tabLn.className = which === 'learn' ? activeTabCls : idleTabCls;
+  }
+  tabH.addEventListener('click', () => switchMemoryTab('habits'));
+  tabL.addEventListener('click', () => switchMemoryTab('logs'));
+  tabLn.addEventListener('click', () => switchMemoryTab('learn'));
+
+  document.getElementById('learningsList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-del-learn]');
+    if (!btn) return;
+    state.learnings = (state.learnings || []).filter((item) => item.id !== btn.getAttribute('data-del-learn'));
+    saveState();
+    renderLearnings();
+  });
+
+  const learnFileInp = document.getElementById('learnFileInput');
+  const learnTextInp = document.getElementById('learnTextInput');
+  const learnUrlInp = document.getElementById('learnUrlInput');
+  const btnLearnSub = document.getElementById('btnLearnSubmit');
+
+  document.getElementById('btnPickLearnFile').addEventListener('click', () => learnFileInp.click());
+  learnFileInp.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      btnLearnSub.disabled = true;
+      btnLearnSub.textContent = 'Đang đọc file...';
+      const ok = await analyzeAndLearnContent(`File: ${file.name}`, String(reader.result || ''));
+      btnLearnSub.disabled = false;
+      btnLearnSub.textContent = 'Phân tích & Học ngay';
+      learnFileInp.value = '';
+      if (ok) showToast(`Đã học xong từ file ${file.name}.`);
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+
+  document.getElementById('btnLearnFromUrl').addEventListener('click', async () => {
+    const url = learnUrlInp.value.trim();
+    if (!url || !/^https?:\/\//i.test(url)) return showToast('Vui lòng nhập link bắt đầu bằng https://');
+    const btnUrl = document.getElementById('btnLearnFromUrl');
+    btnUrl.disabled = true;
+    btnUrl.textContent = 'Đang tải...';
+    try {
+      const res = await fetch(`https://r.jina.ai/${url}`);
+      if (!res.ok) throw new Error('Blocked');
+      const txt = await res.text();
+      if (txt.trim().length < 30) throw new Error('Empty');
+      const ok = await analyzeAndLearnContent('Link bài viết', txt);
+      if (ok) {
+        learnUrlInp.value = '';
+        showToast('Đã đọc và học xong từ link.');
+      }
+    } catch (err) {
+      showToast('Trang này chặn đọc tự động — hãy copy chữ dán vào ô bên dưới nhé.');
+    } finally {
+      btnUrl.disabled = false;
+      btnUrl.textContent = 'Đọc link';
+    }
+  });
+
+  btnLearnSub.addEventListener('click', async () => {
+    const txt = learnTextInp.value.trim();
+    if (!txt) return showToast('Hãy dán nội dung hoặc chọn file trước.');
+    btnLearnSub.disabled = true;
+    btnLearnSub.textContent = 'Đang phân tích...';
+    const ok = await analyzeAndLearnContent('Chia sẻ', txt);
+    btnLearnSub.disabled = false;
+    btnLearnSub.textContent = 'Phân tích & Học ngay';
+    if (ok) {
+      learnTextInp.value = '';
+      showToast('AI đã học xong văn phong & ý chính.');
+    }
+  });
+
+  document.getElementById('btnExportLearnings').addEventListener('click', () => {
+    const items = state.learnings || [];
+    if (items.length === 0) return showToast('Chưa có dữ liệu học tập để lưu.');
+    const blob = new Blob([JSON.stringify(items, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'an_ai_hoc_tap.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    showToast('Đã tải xuống tệp an_ai_hoc_tap.json.');
+  });
+
+  const impLearnInp = document.getElementById('importLearnFileInput');
+  document.getElementById('btnImportLearnings').addEventListener('click', () => impLearnInp.click());
+  impLearnInp.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const arr = JSON.parse(String(reader.result || '[]'));
+        if (!Array.isArray(arr)) throw new Error('Invalid');
+        state.learnings = arr.concat(state.learnings || []).slice(0, 25);
+        saveState();
+        renderLearnings();
+        showToast('Đã nạp dữ liệu học tập từ file.');
+      } catch (err) {
+        showToast('File JSON học tập không hợp lệ.');
+      }
+      impLearnInp.value = '';
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+
+  document.getElementById('habitsList').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-del-habit]');
+    if (!btn) return;
+    state.habits = state.habits.filter((h) => h.id !== btn.getAttribute('data-del-habit'));
+    saveState();
+    renderHabits();
+  });
+
+  document.getElementById('manualHabitForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const cat = document.getElementById('manualHabitCategory').value;
+    const inp = document.getElementById('manualHabitInput');
+    const val = inp.value.trim();
+    if (!val) return;
+    if (addHabit(cat, val)) {
+      inp.value = '';
+      showToast(`Đã lưu vào bộ nhớ (${cat}).`);
+    } else {
+      showToast('Ghi nhớ này đã có sẵn.');
+    }
+  });
+
+  const btnSaveSess = document.getElementById('btnSaveSession');
+  btnSaveSess.addEventListener('click', async () => {
+    if (state.messages.length === 0) return showToast('Chưa có lời thoại nào để lưu.');
+    const msgsSnapshot = state.messages.slice();
+    const firstUser = msgsSnapshot.find((m) => m.role === 'user');
+    let summaryText = firstUser ? `"${firstUser.text.slice(0, 60)}"` : 'Cuộc trò chuyện ngắn';
+
+    if ((state.geminiApiKey || '').trim()) {
+      btnSaveSess.disabled = true;
+      const origHtml = btnSaveSess.innerHTML;
+      btnSaveSess.innerHTML = '<span>Đang tóm tắt &amp; học thói quen...</span>';
+      try {
+        await extractSmartMemoryWithGemini(msgsSnapshot.slice(-12));
+        const convoText = msgsSnapshot.slice(-12).map((m) => `${m.role === 'user' ? state.userName : state.aiName}: ${m.text}`).join('\n');
+        const aiSum = await callGeminiSimplePrompt(`Tóm tắt ngắn gọn trong 1-2 câu (tiếng Việt, không markdown) nội dung chính và cảm xúc của cuộc trò chuyện sau:\n${convoText}`);
+        if (aiSum) summaryText = aiSum;
+      } finally {
+        btnSaveSess.disabled = false;
+        btnSaveSess.innerHTML = origHtml;
+      }
+    }
+
+    state.logs.unshift({
+      id: 'l_' + Date.now(),
+      dateLabel: new Date().toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }),
+      msgCount: msgsSnapshot.length,
+      summary: summaryText
+    });
+    state.messages = [];
+    isConversationAwake = false;
+    userTurnCountSinceMemory = 0;
+    clearTimeout(awakeTimer);
+    saveState();
+    renderLogs();
+    renderLearnings();
+    renderMessages();
+    updateUiLabels();
+    showToast('Đã lưu nhật ký & cập nhật bộ nhớ.');
+  });
+
+  const modal = document.getElementById('settingsModal');
+  const inpAi = document.getElementById('inputAiName');
+  const inpUser = document.getElementById('inputUserName');
+  const selPers = document.getElementById('selectPersonality');
+  const inpGemKey = document.getElementById('inputGeminiKey');
+  const selGemModel = document.getElementById('selectGeminiModel');
+  const inpWeatherKey = document.getElementById('inputWeatherKey');
+  const inpDefCity = document.getElementById('inputDefaultCity');
+  const selVoice = document.getElementById('selectVoice');
+  const rngRate = document.getElementById('rangeVoiceRate');
+  const rngPitch = document.getElementById('rangeVoicePitch');
+  const inpElevenKey = document.getElementById('inputElevenKey');
+  const inpElevenVoice = document.getElementById('inputElevenVoiceId');
+  const selElevenModel = document.getElementById('selectElevenModel');
+  const inpSupaUrl = document.getElementById('inputSupabaseUrl');
+  const inpSupaKey = document.getElementById('inputSupabaseKey');
+  const inpSyncId = document.getElementById('inputSyncId');
+
+  rngRate.addEventListener('input', () => { document.getElementById('voiceRateValue').textContent = Number(rngRate.value).toFixed(2) + 'x'; });
+  rngPitch.addEventListener('input', () => { document.getElementById('voicePitchValue').textContent = Number(rngPitch.value).toFixed(2); });
+
+  const btnCopySql = document.getElementById('btnCopySupabaseSql');
+  if (btnCopySql) {
+    btnCopySql.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(SUPABASE_SETUP_SQL);
+        showToast('Đã sao chép lệnh SQL tạo bảng Supabase!');
+      } catch (e) {
+        showToast('Không sao chép được tự động, xem lệnh SQL trong README.md.');
+      }
+    });
+  }
+
+  const btnSyncNow = document.getElementById('btnSyncNow');
+  if (btnSyncNow) {
+    btnSyncNow.addEventListener('click', async () => {
+      state.supabaseUrl = inpSupaUrl.value.trim();
+      state.supabaseKey = inpSupaKey.value.trim();
+      state.syncId = inpSyncId.value.trim();
+      saveState();
+      await syncNow(false);
+    });
+  }
+
+  document.getElementById('btnTestVoice').addEventListener('click', () => {
+    unlockAudioPlayback();
+    state.voiceURI = selVoice.value;
+    state.voiceRate = Number(rngRate.value);
+    state.voicePitch = Number(rngPitch.value);
+    state.elevenApiKey = inpElevenKey.value.trim();
+    state.elevenVoiceId = inpElevenVoice.value.trim() || 'EXAVITQu4vr4xnSDxMaL';
+    state.elevenModel = selElevenModel.value;
+    state.supabaseUrl = inpSupaUrl.value.trim();
+    state.supabaseKey = inpSupaKey.value.trim();
+    state.syncId = inpSyncId.value.trim();
+    speakText(`Chào ${inpUser.value.trim() || state.userName}, hệ thống giọng nói đã sẵn sàng.`);
+  });
+
+  // Chuyển tab trong modal Cài đặt & nút hiện/ẩn API Key
+  const switchSettingsTab = (tabName) => {
+    const map = { voice: 'settingsTabVoice', keys: 'settingsTabKeys', cloud: 'settingsTabCloud' };
+    Object.entries(map).forEach(([k, id]) => {
+      const panel = document.getElementById(id);
+      if (panel) panel.classList.toggle('hidden', k !== tabName);
+    });
+    document.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.settingsTab === tabName);
+    });
+  };
+  document.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchSettingsTab(btn.dataset.settingsTab));
+  });
+  document.querySelectorAll('[data-toggle-secret]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = document.getElementById(btn.dataset.toggleSecret);
+      if (!target) return;
+      const isPwd = target.type === 'password';
+      target.type = isPwd ? 'text' : 'password';
+      btn.innerHTML = `<i data-lucide="${isPwd ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>`;
+      if (window.lucide) window.lucide.createIcons();
+    });
+  });
+
+  document.getElementById('btnOpenSettings').addEventListener('click', () => {
+    switchSettingsTab('voice');
+    populateVoiceDropdown();
+    inpAi.value = state.aiName;
+    inpUser.value = state.userName;
+    selPers.value = state.personality;
+    inpGemKey.value = state.geminiApiKey || '';
+    selGemModel.value = state.geminiModel || 'gemini-3.8-flash';
+    const togLiveRead = document.getElementById('toggleLiveReadLookup');
+    if (togLiveRead) togLiveRead.checked = state.liveReadLookup !== false;
+    const togYt = document.getElementById('toggleYoutubeMusic');
+    if (togYt) togYt.checked = state.youtubeMusicEnabled !== false;
+    const inpYtKey = document.getElementById('inputYoutubeKey');
+    if (inpYtKey) inpYtKey.value = state.youtubeApiKey || '';
+    inpWeatherKey.value = state.weatherApiKey || '';
+    inpDefCity.value = state.defaultCity || 'Hanoi';
+    selVoice.value = state.voiceURI || '';
+    rngRate.value = state.voiceRate;
+    rngPitch.value = state.voicePitch;
+    inpElevenKey.value = state.elevenApiKey || '';
+    inpElevenVoice.value = state.elevenVoiceId || 'EXAVITQu4vr4xnSDxMaL';
+    selElevenModel.value = state.elevenModel || 'eleven_multilingual_v2';
+    inpSupaUrl.value = state.supabaseUrl || '';
+    inpSupaKey.value = state.supabaseKey || '';
+    inpSyncId.value = state.syncId || '';
+    if (typeof updateSyncStatusUi === 'function') {
+      if (isCloudSyncConfigured()) {
+        const lbl = state.lastSyncAt ? `Đã đồng bộ lần cuối: ${new Date(state.lastSyncAt).toLocaleString('vi-VN')}` : 'Sẵn sàng đồng bộ đám mây.';
+        updateSyncStatusUi(lbl);
+      } else {
+        updateSyncStatusUi('Chưa cấu hình Cloud Sync.');
+      }
+    }
+    document.getElementById('voiceRateValue').textContent = Number(state.voiceRate).toFixed(2) + 'x';
+    document.getElementById('voicePitchValue').textContent = Number(state.voicePitch).toFixed(2);
+    modal.classList.remove('hidden');
+  });
+  document.getElementById('btnCloseSettings').addEventListener('click', () => modal.classList.add('hidden'));
+
+  document.getElementById('btnExportConfig').addEventListener('click', async () => {
+    const payload = JSON.stringify({
+      aiName: inpAi.value.trim() || state.aiName,
+      userName: inpUser.value.trim() || state.userName,
+      personality: selPers.value,
+      geminiApiKey: inpGemKey.value.trim(),
+      geminiModel: selGemModel.value,
+      weatherApiKey: inpWeatherKey.value.trim(),
+      defaultCity: inpDefCity.value.trim() || 'Hanoi',
+      voiceURI: selVoice.value,
+      voiceRate: Number(rngRate.value),
+      voicePitch: Number(rngPitch.value),
+      elevenApiKey: inpElevenKey.value.trim(),
+      elevenVoiceId: inpElevenVoice.value.trim() || 'EXAVITQu4vr4xnSDxMaL',
+      elevenModel: selElevenModel.value,
+      supabaseUrl: inpSupaUrl.value.trim(),
+      supabaseKey: inpSupaKey.value.trim(),
+      syncId: inpSyncId.value.trim(),
+      habits: state.habits
+    });
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(payload);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = payload;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ta.setSelectionRange(0, 99999);
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      showToast('Đã sao chép cấu hình để dán sang thiết bị khác.');
+    } catch (e) {
+      showToast('Không thể tự sao chép, hãy kiểm tra quyền clipboard.');
+    }
+  });
+
+  const importWrap = document.getElementById('importConfigWrap');
+  const importInput = document.getElementById('importConfigInput');
+  document.getElementById('btnToggleImport').addEventListener('click', () => {
+    importWrap.classList.toggle('hidden');
+  });
+
+  document.getElementById('btnApplyImport').addEventListener('click', () => {
+    try {
+      const parsed = JSON.parse(importInput.value.trim());
+      if (!parsed || typeof parsed !== 'object') throw new Error('Invalid');
+      state = {
+        ...state,
+        aiName: parsed.aiName || state.aiName,
+        userName: parsed.userName || state.userName,
+        personality: parsed.personality || state.personality,
+        geminiApiKey: parsed.geminiApiKey || '',
+        geminiModel: parsed.geminiModel || state.geminiModel,
+        weatherApiKey: parsed.weatherApiKey || '',
+        defaultCity: parsed.defaultCity || state.defaultCity,
+        voiceURI: parsed.voiceURI || '',
+        voiceRate: Number(parsed.voiceRate) || 0.96,
+        voicePitch: Number(parsed.voicePitch) || 1.03,
+        elevenApiKey: parsed.elevenApiKey || '',
+        elevenVoiceId: parsed.elevenVoiceId || 'EXAVITQu4vr4xnSDxMaL',
+        elevenModel: parsed.elevenModel || 'eleven_multilingual_v2',
+        supabaseUrl: parsed.supabaseUrl !== undefined ? parsed.supabaseUrl : (state.supabaseUrl || ''),
+        supabaseKey: parsed.supabaseKey !== undefined ? parsed.supabaseKey : (state.supabaseKey || ''),
+        syncId: parsed.syncId !== undefined ? parsed.syncId : (state.syncId || ''),
+        habits: Array.isArray(parsed.habits) ? parsed.habits : state.habits
+      };
+      saveState();
+      inpAi.value = state.aiName;
+      inpUser.value = state.userName;
+      selPers.value = state.personality;
+      inpGemKey.value = state.geminiApiKey;
+      selGemModel.value = state.geminiModel;
+      inpWeatherKey.value = state.weatherApiKey;
+      inpDefCity.value = state.defaultCity;
+      selVoice.value = state.voiceURI;
+      rngRate.value = state.voiceRate;
+      rngPitch.value = state.voicePitch;
+      inpElevenKey.value = state.elevenApiKey;
+      inpElevenVoice.value = state.elevenVoiceId;
+      selElevenModel.value = state.elevenModel;
+      inpSupaUrl.value = state.supabaseUrl || '';
+      inpSupaKey.value = state.supabaseKey || '';
+      inpSyncId.value = state.syncId || '';
+      document.getElementById('voiceRateValue').textContent = Number(state.voiceRate).toFixed(2) + 'x';
+      document.getElementById('voicePitchValue').textContent = Number(state.voicePitch).toFixed(2);
+      updateUiLabels();
+      renderHabits();
+      renderMessages();
+      importInput.value = '';
+      importWrap.classList.add('hidden');
+      showToast('Đã nhập cấu hình thành công.');
+    } catch (e) {
+      showToast('Chuỗi cấu hình JSON không hợp lệ.');
+    }
+  });
+  document.getElementById('btnSaveSettings').addEventListener('click', () => {
+    state.aiName = inpAi.value.trim() || 'An';
+    state.userName = inpUser.value.trim() || 'Bạn';
+    state.personality = selPers.value;
+    state.geminiApiKey = inpGemKey.value.trim();
+    state.geminiModel = selGemModel.value;
+    const togLiveReadSave = document.getElementById('toggleLiveReadLookup');
+    if (togLiveReadSave) state.liveReadLookup = togLiveReadSave.checked;
+    const togYtSave = document.getElementById('toggleYoutubeMusic');
+    if (togYtSave) state.youtubeMusicEnabled = togYtSave.checked;
+    const inpYtKeySave = document.getElementById('inputYoutubeKey');
+    if (inpYtKeySave) state.youtubeApiKey = inpYtKeySave.value.trim();
+    state.weatherApiKey = inpWeatherKey.value.trim();
+    state.defaultCity = inpDefCity.value.trim() || 'Hanoi';
+    state.voiceURI = selVoice.value;
+    state.voiceRate = Number(rngRate.value);
+    state.voicePitch = Number(rngPitch.value);
+    state.elevenApiKey = inpElevenKey.value.trim();
+    state.elevenVoiceId = inpElevenVoice.value.trim() || 'EXAVITQu4vr4xnSDxMaL';
+    state.elevenModel = selElevenModel.value;
+    saveState();
+    updateUiLabels();
+    renderMessages();
+    modal.classList.add('hidden');
+    showToast('Đã lưu cài đặt.');
+  });
+
+  let resetArmed = false;
+  const btnReset = document.getElementById('btnResetConfirm');
+  btnReset.addEventListener('click', () => {
+    if (!resetArmed) {
+      resetArmed = true;
+      btnReset.textContent = 'Bấm lần nữa để xác nhận xóa';
+      setTimeout(() => { resetArmed = false; btnReset.textContent = 'Xóa toàn bộ trí nhớ'; }, 3500);
+      return;
+    }
+    resetArmed = false;
+    btnReset.textContent = 'Xóa toàn bộ trí nhớ';
+    state = { ...DEFAULT_STATE };
+    isConversationAwake = false;
+    clearTimeout(awakeTimer);
+    saveState();
+    updateUiLabels();
+    renderHabits();
+    renderLogs();
+    renderMessages();
+    modal.classList.add('hidden');
+    showToast('Đã làm mới toàn bộ trí nhớ.');
+  });
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
