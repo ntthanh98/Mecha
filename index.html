@@ -33,15 +33,17 @@
     </button>
 
     <div class="flex items-center gap-2 shrink-0">
-      <button
+      <label
         id="btnOpenCamera"
-        type="button"
+        for="cameraFileInput"
+        role="button"
+        tabindex="0"
         title="Chụp ảnh hoặc chọn ảnh để An xem"
-        class="p-2 rounded-xl border border-cyan-500/20 bg-slate-900/50 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition"
+        class="p-2 rounded-xl border border-cyan-500/20 bg-slate-900/50 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition cursor-pointer inline-flex items-center justify-center"
       >
         <i data-lucide="camera" class="w-5 h-5"></i>
-      </button>
-      <input id="cameraFileInput" type="file" accept="image/*" class="hidden" />
+      </label>
+      <input id="cameraFileInput" type="file" accept="image/*" class="sr-only" />
 
       <button
         id="btnOpenMemory"
@@ -196,115 +198,215 @@
   </aside>
 
   <!-- Settings Modal -->
-  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-slate-950 rounded-2xl max-w-md w-full p-5 shadow-2xl border border-cyan-500/30 space-y-4 text-slate-200 max-h-[90vh] overflow-y-auto sci-scroll">
-      <div class="flex items-center justify-between">
-        <h3 class="font-bold text-base text-cyan-100">Cài đặt hệ thống AI</h3>
-        <button id="btnCloseSettings" type="button" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-800">
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+    <div class="settings-shell rounded-3xl max-w-md w-full flex flex-col max-h-[90dvh] overflow-hidden text-slate-200">
+      <!-- Modal Header -->
+      <div class="px-5 pt-4 pb-3 flex items-center justify-between shrink-0 border-b border-cyan-500/15">
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 flex items-center justify-center">
+            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+          </div>
+          <h3 class="font-bold text-base text-cyan-50 tracking-wide">Cài đặt hệ thống AI</h3>
+        </div>
+        <button id="btnCloseSettings" type="button" class="w-8 h-8 rounded-full bg-slate-900/80 border border-cyan-500/20 text-cyan-300 hover:bg-cyan-950/70 flex items-center justify-center transition">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <div class="space-y-3">
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label for="inputAiName" class="block text-xs font-semibold text-cyan-300/80 mb-1">Tên AI (đánh thức)</label>
-            <input id="inputAiName" type="text" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
-          </div>
-          <div>
-            <label for="inputUserName" class="block text-xs font-semibold text-cyan-300/80 mb-1">Tên của bạn</label>
-            <input id="inputUserName" type="text" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400" />
-          </div>
-        </div>
-
-        <div>
-          <label for="selectPersonality" class="block text-xs font-semibold text-cyan-300/80 mb-1">Phong cách trò chuyện</label>
-          <select id="selectPersonality" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-sm text-cyan-100 focus:outline-none focus:border-cyan-400">
-            <option value="warm">Ấm áp &amp; Sâu sắc</option>
-            <option value="playful">Vui tính &amp; Lầy lội</option>
-            <option value="gentle">Nhẹ nhàng &amp; Tinh tế</option>
-          </select>
-        </div>
-
-        <div class="pt-2 border-t border-cyan-500/15 space-y-2">
-          <label for="inputGeminiKey" class="block text-xs font-semibold text-cyan-300">1. Cài đặt Gemini API (Kiến thức &amp; Trò chuyện thông minh)</label>
-          <input id="inputGeminiKey" type="password" autocomplete="off" placeholder="Dán Gemini API Key (AIza...)" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
-          <select id="selectGeminiModel" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400">
-            <option value="gemini-3.8-flash">gemini-3.8-flash (Mới nhất, nhanh &amp; thông minh)</option>
-            <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Siêu nhẹ, miễn phí)</option>
-            <option value="gemini-flash-latest">gemini-flash-latest (Tự động bản Flash mới)</option>
-            <option value="gemini-2.5-flash">gemini-2.5-flash (Chỉ cho API Key cũ)</option>
-          </select>
-        </div>
-
-        <div class="pt-2 border-t border-cyan-500/15 space-y-2">
-          <label for="inputWeatherKey" class="block text-xs font-semibold text-cyan-300">2. Cài đặt API Thời tiết (OpenWeatherMap)</label>
-          <input id="inputWeatherKey" type="password" autocomplete="off" placeholder="Dán OpenWeatherMap API Key" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
-          <input id="inputDefaultCity" type="text" placeholder="Thành phố dự phòng (ví dụ: Hanoi) nếu tắt GPS" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
-          <p class="text-[11px] text-slate-400 leading-snug">Các API Key chỉ lưu cục bộ trên trình duyệt của thiết bị này.</p>
-          <div class="pt-1 flex items-center gap-2">
-            <button id="btnExportConfig" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-900 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-950/60 transition">Sao chép cấu hình</button>
-            <button id="btnToggleImport" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg border border-cyan-500/30 bg-slate-900 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-950/60 transition">Nhập từ thiết bị khác</button>
-          </div>
-          <div id="importConfigWrap" class="hidden space-y-1.5 pt-1">
-            <textarea id="importConfigInput" rows="3" placeholder="Dán chuỗi cấu hình JSON đã sao chép vào đây..." class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-[11px] text-cyan-100 focus:outline-none focus:border-cyan-400"></textarea>
-            <button id="btnApplyImport" type="button" class="w-full py-1.5 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-500/30 transition">Áp dụng cấu hình</button>
-          </div>
-        </div>
-
-        <div class="pt-2 border-t border-cyan-500/15 space-y-2">
-          <div class="flex items-center justify-between">
-            <label for="inputElevenKey" class="text-xs font-semibold text-cyan-300">3. Giọng đọc AI tự nhiên (ElevenLabs - Tùy chọn)</label>
-            <button id="btnTestVoice" type="button" class="text-[11px] font-semibold text-cyan-400 hover:underline">Nghe thử</button>
-          </div>
-          <input id="inputElevenKey" type="password" autocomplete="off" placeholder="Dán ElevenLabs API Key (để trống = dùng giọng máy)" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
-          <div class="grid grid-cols-2 gap-2">
-            <input id="inputElevenVoiceId" type="text" placeholder="Voice ID (vd: EXAVITQu4vr4xnSDxMaL)" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
-            <select id="selectElevenModel" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-2.5 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400">
-              <option value="eleven_multilingual_v2">Multilingual v2 (Tiếng Việt chuẩn)</option>
-              <option value="eleven_flash_v2_5">Flash v2.5 (Siêu nhanh)</option>
-            </select>
-          </div>
-          <label for="selectVoice" class="block text-[11px] font-medium text-cyan-300/70 pt-1">Giọng đọc trình duyệt (dự phòng khi chưa có Key)</label>
-          <select id="selectVoice" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400">
-            <option value="">Tự động chọn giọng tự nhiên nhất</option>
-          </select>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
-                <span>Tốc độ</span><span id="voiceRateValue">0.96x</span>
-              </div>
-              <input id="rangeVoiceRate" type="range" min="0.75" max="1.25" step="0.02" value="0.96" class="w-full accent-cyan-400" />
-            </div>
-            <div>
-              <div class="flex justify-between text-[11px] text-slate-400 mb-1">
-                <span>Độ bổng</span><span id="voicePitchValue">1.03</span>
-              </div>
-              <input id="rangeVoicePitch" type="range" min="0.85" max="1.20" step="0.02" value="1.03" class="w-full accent-cyan-400" />
-            </div>
-          </div>
-        </div>
-
-        <div class="pt-2 border-t border-cyan-500/15 space-y-2">
-          <div class="flex items-center justify-between">
-            <label for="inputSupabaseUrl" class="text-xs font-semibold text-cyan-300">4. Đồng bộ đám mây (Supabase - PC &amp; iPhone)</label>
-            <button id="btnCopySupabaseSql" type="button" class="text-[11px] font-semibold text-cyan-400 hover:underline">Copy SQL</button>
-          </div>
-          <input id="inputSupabaseUrl" type="url" autocomplete="off" placeholder="Supabase Project URL (https://xxxx.supabase.co)" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
-          <input id="inputSupabaseKey" type="password" autocomplete="off" placeholder="Supabase Anon Public Key" class="w-full rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
-          <div class="flex items-center gap-2">
-            <input id="inputSyncId" type="text" autocomplete="off" placeholder="Mã đồng bộ bí mật (vd: thanh-an-2026)" class="flex-1 min-w-0 rounded-xl border border-cyan-500/25 bg-slate-900 px-3 py-2 text-xs text-cyan-100 focus:outline-none focus:border-cyan-400" />
-            <button id="btnSyncNow" type="button" class="px-3 py-2 rounded-xl border border-cyan-400/40 bg-cyan-500/20 text-cyan-200 text-xs font-semibold hover:bg-cyan-500/30 transition shrink-0">Đồng bộ ngay</button>
-          </div>
-          <p id="syncStatusText" class="text-[11px] text-slate-400 leading-snug">Chưa cấu hình Cloud Sync.</p>
+      <!-- 3-Tab Segmented Pill Bar -->
+      <div class="px-4 pt-3 pb-2 shrink-0">
+        <div class="p-1 rounded-full bg-slate-950/90 border border-cyan-500/20 flex items-center gap-1">
+          <button type="button" data-settings-tab="voice" class="settings-tab-btn active">AI &amp; Giọng nói</button>
+          <button type="button" data-settings-tab="keys" class="settings-tab-btn">API Keys</button>
+          <button type="button" data-settings-tab="cloud" class="settings-tab-btn">Đám mây</button>
         </div>
       </div>
 
-      <div class="pt-2 border-t border-cyan-500/15 flex items-center justify-between gap-2">
-        <button id="btnResetConfirm" type="button" class="text-xs font-medium text-rose-400 hover:text-rose-300 px-2 py-1.5 rounded-lg hover:bg-rose-950/40 transition">
+      <!-- Scrollable Body -->
+      <div class="flex-1 overflow-y-auto sci-scroll px-4 pb-4 pt-1 space-y-3">
+
+        <!-- TAB 1: AI & Giọng nói -->
+        <div id="settingsTabVoice" class="space-y-3">
+          <div class="settings-card space-y-2.5">
+            <div class="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+              <i data-lucide="user-round" class="w-3.5 h-3.5"></i>
+              <span>Danh tính &amp; Phong cách</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="inputAiName" class="block text-[11px] font-medium text-slate-400 mb-1">Tên AI (đánh thức)</label>
+                <input id="inputAiName" type="text" class="settings-input" />
+              </div>
+              <div>
+                <label for="inputUserName" class="block text-[11px] font-medium text-slate-400 mb-1">Tên của bạn</label>
+                <input id="inputUserName" type="text" class="settings-input" />
+              </div>
+            </div>
+            <div>
+              <label for="selectPersonality" class="block text-[11px] font-medium text-slate-400 mb-1">Phong cách trò chuyện</label>
+              <select id="selectPersonality" class="settings-input">
+                <option value="warm">Ấm áp &amp; Sâu sắc</option>
+                <option value="playful">Vui tính &amp; Lầy lội</option>
+                <option value="gentle">Nhẹ nhàng &amp; Tinh tế</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="settings-card space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+                <i data-lucide="audio-lines" class="w-3.5 h-3.5"></i>
+                <span>Giọng đọc &amp; Trải nghiệm</span>
+              </div>
+              <button id="btnTestVoice" type="button" class="px-2.5 py-1 rounded-full border border-cyan-400/40 bg-cyan-500/10 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20 transition flex items-center gap-1">
+                <i data-lucide="play" class="w-3 h-3"></i>
+                <span>Nghe thử</span>
+              </button>
+            </div>
+
+            <label for="toggleLiveReadLookup" class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-xl bg-slate-950/60 border border-cyan-500/15 cursor-pointer select-none">
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-cyan-50">Đọc tra cứu bằng Live Voice</div>
+                <div class="text-[10px] text-slate-400 leading-snug">Bật: tìm tin rồi đọc bằng giọng Live Voice · Tắt: đọc nhanh giọng máy</div>
+              </div>
+              <span class="sci-switch">
+                <input id="toggleLiveReadLookup" type="checkbox" />
+                <span class="sci-switch-track"></span>
+              </span>
+            </label>
+
+            <div>
+              <label for="selectVoice" class="block text-[11px] font-medium text-slate-400 mb-1">Giọng trình duyệt (dự phòng khi tắt Live / chưa có ElevenLabs)</label>
+              <select id="selectVoice" class="settings-input">
+                <option value="">Tự động chọn giọng tự nhiên nhất</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 pt-0.5">
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                  <span>Tốc độ nói</span><span id="voiceRateValue" class="text-cyan-300 font-semibold">0.96x</span>
+                </div>
+                <input id="rangeVoiceRate" type="range" min="0.75" max="1.25" step="0.02" value="0.96" class="w-full accent-cyan-400" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] text-slate-400 mb-1">
+                  <span>Độ bổng</span><span id="voicePitchValue" class="text-cyan-300 font-semibold">1.03</span>
+                </div>
+                <input id="rangeVoicePitch" type="range" min="0.85" max="1.20" step="0.02" value="1.03" class="w-full accent-cyan-400" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: API Keys (Gom mọi API Key vào một chỗ) -->
+        <div id="settingsTabKeys" class="hidden space-y-3">
+          <div class="settings-card space-y-2.5">
+            <div class="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Gemini AI (Trí tuệ &amp; Thị giác)</span>
+            </div>
+            <div class="relative">
+              <input id="inputGeminiKey" type="password" autocomplete="off" placeholder="Dán Gemini API Key (AIza...)" class="settings-input pr-9" />
+              <button type="button" data-toggle-secret="inputGeminiKey" title="Hiện/ẩn key" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <select id="selectGeminiModel" class="settings-input">
+              <option value="gemini-3.8-flash">gemini-3.8-flash (Mới nhất, nhanh &amp; thông minh)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (Siêu nhẹ, miễn phí)</option>
+              <option value="gemini-flash-latest">gemini-flash-latest (Tự động bản Flash mới)</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash (Chỉ cho API Key cũ)</option>
+            </select>
+          </div>
+
+          <div class="settings-card space-y-2.5">
+            <div class="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+              <i data-lucide="mic-vocal" class="w-3.5 h-3.5"></i>
+              <span>ElevenLabs (Giọng đọc tự nhiên - Tùy chọn)</span>
+            </div>
+            <div class="relative">
+              <input id="inputElevenKey" type="password" autocomplete="off" placeholder="Dán ElevenLabs API Key (để trống = dùng giọng máy)" class="settings-input pr-9" />
+              <button type="button" data-toggle-secret="inputElevenKey" title="Hiện/ẩn key" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <input id="inputElevenVoiceId" type="text" placeholder="Voice ID (vd: EXAVITQu4...)" class="settings-input" />
+              <select id="selectElevenModel" class="settings-input">
+                <option value="eleven_multilingual_v2">Multilingual v2 (Chuẩn VN)</option>
+                <option value="eleven_flash_v2_5">Flash v2.5 (Siêu nhanh)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="settings-card space-y-2.5">
+            <div class="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+              <i data-lucide="cloud-sun" class="w-3.5 h-3.5"></i>
+              <span>Thời tiết (OpenWeatherMap)</span>
+            </div>
+            <div class="relative">
+              <input id="inputWeatherKey" type="password" autocomplete="off" placeholder="Dán OpenWeatherMap API Key" class="settings-input pr-9" />
+              <button type="button" data-toggle-secret="inputWeatherKey" title="Hiện/ẩn key" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <input id="inputDefaultCity" type="text" placeholder="Thành phố dự phòng (vd: Hanoi) nếu tắt GPS" class="settings-input" />
+          </div>
+
+          <p class="text-[11px] text-slate-400 text-center leading-snug px-2">
+            Mọi API Key chỉ lưu cục bộ trên thiết bị này. Các dịch vụ tích hợp mới sau này sẽ được gom gọn vào mục này.
+          </p>
+        </div>
+
+        <!-- TAB 3: Đám mây & Chuyển thiết bị -->
+        <div id="settingsTabCloud" class="hidden space-y-3">
+          <div class="settings-card space-y-2.5">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+                <i data-lucide="cloud" class="w-3.5 h-3.5"></i>
+                <span>Đồng bộ Supabase (PC &amp; iPhone)</span>
+              </div>
+              <button id="btnCopySupabaseSql" type="button" class="text-[11px] font-semibold text-cyan-400 hover:underline">Copy SQL</button>
+            </div>
+            <input id="inputSupabaseUrl" type="url" autocomplete="off" placeholder="Supabase Project URL (https://xxxx.supabase.co)" class="settings-input" />
+            <div class="relative">
+              <input id="inputSupabaseKey" type="password" autocomplete="off" placeholder="Supabase Publishable / Anon Key" class="settings-input pr-9" />
+              <button type="button" data-toggle-secret="inputSupabaseKey" title="Hiện/ẩn key" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="inputSyncId" type="text" autocomplete="off" placeholder="Mã đồng bộ bí mật (vd: thanh-an-2026)" class="settings-input flex-1 min-w-0" />
+              <button id="btnSyncNow" type="button" class="px-3 py-2 rounded-xl border border-cyan-400/40 bg-cyan-500/20 text-cyan-200 text-xs font-semibold hover:bg-cyan-500/30 transition shrink-0">Đồng bộ ngay</button>
+            </div>
+            <p id="syncStatusText" class="text-[11px] text-slate-400 leading-snug">Chưa cấu hình Cloud Sync.</p>
+          </div>
+
+          <div class="settings-card space-y-2.5">
+            <div class="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+              <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+              <span>Chuyển nhanh cấu hình API Key</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btnExportConfig" type="button" class="flex-1 py-2 px-2.5 rounded-xl border border-cyan-500/30 bg-slate-950/70 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-950/60 transition">Sao chép cấu hình</button>
+              <button id="btnToggleImport" type="button" class="flex-1 py-2 px-2.5 rounded-xl border border-cyan-500/30 bg-slate-950/70 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-950/60 transition">Nhập từ máy khác</button>
+            </div>
+            <div id="importConfigWrap" class="hidden space-y-2 pt-1">
+              <textarea id="importConfigInput" rows="3" placeholder="Dán chuỗi cấu hình JSON đã sao chép vào đây..." class="settings-input"></textarea>
+              <button id="btnApplyImport" type="button" class="w-full py-2 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-500/30 transition">Áp dụng cấu hình</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Sticky Footer -->
+      <div class="px-5 py-3 border-t border-cyan-500/15 bg-slate-950/70 flex items-center justify-between gap-2 shrink-0">
+        <button id="btnResetConfirm" type="button" class="text-xs font-medium text-rose-400 hover:text-rose-300 px-2.5 py-1.5 rounded-xl hover:bg-rose-950/40 transition">
           Xóa toàn bộ trí nhớ
         </button>
-        <button id="btnSaveSettings" type="button" class="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-bold hover:bg-cyan-400 transition">
+        <button id="btnSaveSettings" type="button" class="px-5 py-2 rounded-full bg-gradient-to-r from-cyan-400 to-cyan-500 text-slate-950 text-xs font-bold shadow-lg shadow-cyan-500/25 hover:brightness-110 transition">
           Áp dụng
         </button>
       </div>
@@ -316,11 +418,11 @@
     <span id="toastText"></span>
   </div>
 
-  <script defer src="js/config.js?v=20261215d"></script>
-  <script defer src="js/sync.js?v=20261215d"></script>
-  <script defer src="js/visuals-3d.js?v=20261215d"></script>
-  <script defer src="js/audio-speech.js?v=20261215d"></script>
-  <script defer src="js/ai-services.js?v=20261215d"></script>
-  <script defer src="js/app.js?v=20261215d"></script>
+  <script defer src="js/config.js?v=20261215f"></script>
+  <script defer src="js/sync.js?v=20261215f"></script>
+  <script defer src="js/visuals-3d.js?v=20261215f"></script>
+  <script defer src="js/audio-speech.js?v=20261215f"></script>
+  <script defer src="js/ai-services.js?v=20261215f"></script>
+  <script defer src="js/app.js?v=20261215f"></script>
 </body>
 </html>
