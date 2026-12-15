@@ -73,6 +73,8 @@ alter table an_sync_profiles enable row level security;
 drop policy if exists "Allow anon sync" on an_sync_profiles;
 create policy "Allow anon sync" on an_sync_profiles
   for all using (true) with check (true);
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.an_sync_profiles to anon, authenticated;
 ```
 2. Vào **Project Settings -> API**, sao chép **Project URL** và **anon public key**.
 3. Mở **Cài đặt** trên cả máy tính và iPhone -> dán vào mục **4. Đồng bộ đám mây**, đặt chung một **Mã đồng bộ bí mật** (ví dụ `thanh-an-2026`) rồi bấm **Đồng bộ ngay**.

@@ -198,13 +198,16 @@ function buildSystemPrompt(opts = {}) {
 function classifyInputIntent(userText) {
   const lower = userText.toLowerCase().trim();
   const pad = ` ${lower} `;
+  if (/(?:\s)(?:hãy\s+|tự\s+|lên\s+mạng\s+|tìm\s+kiếm\s+(?:và|rồi)\s+|tìm\s+hiểu\s+(?:và|rồi)\s+|nghiên\s+cứu\s+(?:và|rồi)\s+)?(?:học\s+(?:về|cách|làm|nấu|pha|thuộc|thêm\s+về)|ghi\s+nhớ\s+kiến\s+thức)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    return 'learn';
+  }
   if (/(?:\s)(tôi|mình|em|anh|chị|ta)\s+(?:đang\s+)?(?:ở đâu|chỗ nào|địa điểm nào)(?=[\s.,?!;:]|$)|(?:\s)(vị trí|tọa độ|địa chỉ)\s+(hiện tại|của tôi|của mình)(?=[\s.,?!;:]|$)/i.test(pad)) {
     return 'location';
   }
   if (/(?:\s)(thời tiết|nhiệt độ|bao nhiêu độ|mấy độ|trời hôm nay|mưa không|nắng không|dự báo)(?=[\s.,?!;:]|$)/i.test(pad)) {
     return 'weather';
   }
-  if (/(?:\s)(đọc báo|tin tức|báo hôm nay|thời sự|có gì mới|giá vàng|tỷ giá|giá xăng|chứng khoán|bitcoin|kết quả|xổ số|tra cứu|tìm hiểu|giải thích|khái niệm|định nghĩa|hướng dẫn|cách làm|công thức|lịch sử|tại sao|vì sao|là gì|ai là|khi nào|ở đâu|bao nhiêu|so sánh|tóm tắt|đánh giá|review|mấy giờ|ngày mấy|lịch âm)(?=[\s.,?!;:]|$)/i.test(pad)) {
+  if (/(?:\s)(đọc báo|bài báo|trang báo|tin tức|tin mới|báo hôm nay|thời sự|có gì mới|ngày hôm nay|hôm nay có|tìm kiếm|tìm giúp|tìm cho|tìm\s+\d*\s*bài|tra cứu|tra giúp|tìm hiểu|giải thích|khái niệm|định nghĩa|hướng dẫn|cách làm|công thức|lịch sử|tại sao|vì sao|là gì|ai là|khi nào|ở đâu|bao nhiêu|so sánh|tóm tắt|đánh giá|review|mấy giờ|ngày mấy|lịch âm|giá vàng|tỷ giá|giá xăng|chứng khoán|bitcoin|kết quả|xổ số|internet|google|mạng|trực tuyến)(?=[\s.,?!;:]|$)/i.test(pad)) {
     return 'lookup';
   }
   return 'chat';
@@ -238,9 +241,100 @@ function resetLiveIdleTimer() {
   }, 90000);
 }
 
+function pcm24kChunksToWavBlob(base64Chunks) {
+  const byteArrays = [];
+  let totalPcmBytes = 0;
+  for (const b64 of base64Chunks) {
+    const bin = atob(b64);
+    const len = bin.length;
+    const arr = new Uint8Array(len);
+    for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+    byteArrays.push(arr);
+    totalPcmBytes += len;
+  }
+  const wavBuffer = new ArrayBuffer(44 + totalPcmBytes);
+  const view = new DataView(wavBuffer);
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + totalPcmBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 24000, true);
+  view.setUint32(28, 48000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, totalPcmBytes, true);
+  const out = new Uint8Array(wavBuffer, 44);
+  let offset = 0;
+  for (const arr of byteArrays) {
+    out.set(arr, offset);
+    offset += arr.length;
+  }
+  return new Blob([wavBuffer], { type: 'audio/wav' });
+}
+
+async function playLiveWavFallback(base64Chunks, transcriptText) {
+  if (!base64Chunks.length || typeof ttsAudio === 'undefined') return false;
+  let wavUrl = null;
+  try {
+    if (typeof isIOS !== 'undefined' && isIOS && typeof lastRecPausedAt === 'number') {
+      const elapsed = Date.now() - lastRecPausedAt;
+      if (elapsed < 150) {
+        await new Promise((r) => setTimeout(r, 150 - elapsed));
+      }
+    }
+    if (typeof setAudioSessionMode === 'function') setAudioSessionMode('playback');
+    const wavBlob = pcm24kChunksToWavBlob(base64Chunks);
+    wavUrl = URL.createObjectURL(wavBlob);
+    ttsAudio.pause();
+    ttsAudio.src = wavUrl;
+    isAiSpeaking = true;
+    lastAiSpokeText = transcriptText || '';
+    if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
+    setVisualMode('speaking');
+    targetEnergy = 0.6;
+    ttsAudio.onended = () => {
+      URL.revokeObjectURL(wavUrl);
+      isAiSpeaking = false;
+      lastAiSpokeEndedAt = Date.now();
+      targetEnergy = isMicActive ? 0.16 : 0.08;
+      setVisualMode(isMicActive ? 'listening' : 'idle');
+      if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(480);
+    };
+    ttsAudio.onerror = () => {
+      URL.revokeObjectURL(wavUrl);
+      isAiSpeaking = false;
+      setVisualMode(isMicActive ? 'listening' : 'idle');
+      if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(480);
+    };
+    await ttsAudio.play();
+    return true;
+  } catch (e) {
+    if (wavUrl) {
+      try { URL.revokeObjectURL(wavUrl); } catch (err) {}
+    }
+    isAiSpeaking = false;
+    setVisualMode(isMicActive ? 'listening' : 'idle');
+    if (typeof showToast === 'function' && e && e.name === 'NotAllowedError') {
+      showToast('Chạm nhẹ màn hình một lần để bật tiếng trên trình duyệt.');
+    }
+    return false;
+  }
+}
+
 function schedulePcm24kChunk(base64Pcm) {
   const ctx = ensureLiveAudioCtx();
-  if (!ctx) return 0;
+  if (!ctx) return { remainingMs: 0, audible: false };
+  if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+    ctx.resume().catch(() => {});
+  }
+  const audible = ctx.state === 'running';
   const bin = atob(base64Pcm);
   const byteLen = bin.length;
   const bytes = new Uint8Array(byteLen);
@@ -262,7 +356,7 @@ function schedulePcm24kChunk(base64Pcm) {
   audioBuf.getChannelData(0).set(floatData);
   const src = ctx.createBufferSource();
   src.buffer = audioBuf;
-  src.connect(ctx.destination);
+  src.connect(typeof getLiveOutputNode === 'function' ? getLiveOutputNode() : ctx.destination);
 
   const now = ctx.currentTime;
   if (liveNextPlayTime < now) liveNextPlayTime = now + 0.02;
@@ -272,7 +366,7 @@ function schedulePcm24kChunk(base64Pcm) {
   src.onended = () => {
     liveActiveSources = liveActiveSources.filter((item) => item !== src);
   };
-  return Math.max(0, (liveNextPlayTime - now) * 1000);
+  return { remainingMs: Math.max(0, (liveNextPlayTime - now) * 1000), audible };
 }
 
 function ensureLiveConnection(key) {
@@ -363,6 +457,14 @@ async function callGeminiLiveChat(userText, onTranscriptDelta) {
 
   try {
     const ws = await ensureLiveConnection(key);
+    if (typeof waitForPlaybackAudioReady === 'function') {
+      await waitForPlaybackAudioReady();
+    } else {
+      const liveCtx = ensureLiveAudioCtx();
+      if (liveCtx && (liveCtx.state === 'suspended' || liveCtx.state === 'interrupted')) {
+        try { await liveCtx.resume(); } catch (e) {}
+      }
+    }
     resetLiveIdleTimer();
     stopLiveAudioQueue();
 
@@ -371,8 +473,9 @@ async function callGeminiLiveChat(userText, onTranscriptDelta) {
       let gotAudio = false;
       let remainingMs = 0;
       let finished = false;
+      const bufferedPcmChunks = [];
 
-      const finishTurn = (ok, reason) => {
+      const finishTurn = async (ok, reason) => {
         if (finished) return;
         finished = true;
         clearTimeout(turnTimeout);
@@ -380,6 +483,13 @@ async function callGeminiLiveChat(userText, onTranscriptDelta) {
         ws.removeEventListener('close', onClose);
         ws.removeEventListener('error', onErr);
         resetLiveIdleTimer();
+        if (!gotAudio && bufferedPcmChunks.length > 0) {
+          const playedWav = await playLiveWavFallback(bufferedPcmChunks, transcript.trim());
+          if (playedWav) {
+            gotAudio = true;
+            remainingMs = 0;
+          }
+        }
         resolve({ ok, text: transcript.trim(), gotAudio, remainingMs, fallbackReason: reason || null });
       };
 
@@ -421,13 +531,17 @@ async function callGeminiLiveChat(userText, onTranscriptDelta) {
             if (sc.modelTurn && Array.isArray(sc.modelTurn.parts)) {
               for (const part of sc.modelTurn.parts) {
                 if (part.inlineData && part.inlineData.data) {
-                  if (!gotAudio) {
-                    gotAudio = true;
-                    isAiSpeaking = true;
-                    if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
-                    setVisualMode('speaking');
+                  bufferedPcmChunks.push(part.inlineData.data);
+                  const sched = schedulePcm24kChunk(part.inlineData.data);
+                  if (sched.audible) {
+                    if (!gotAudio) {
+                      gotAudio = true;
+                      isAiSpeaking = true;
+                      if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
+                      setVisualMode('speaking');
+                    }
+                    remainingMs = sched.remainingMs;
                   }
-                  remainingMs = schedulePcm24kChunk(part.inlineData.data);
                 }
               }
             }
@@ -467,6 +581,18 @@ async function callGeminiApi(userText, opts = {}) {
   }));
   if (historyContents.length === 0 || historyContents[historyContents.length - 1].parts[0].text !== userText) {
     historyContents.push({ role: 'user', parts: [{ text: userText }] });
+  }
+  if (opts.imageAttachment && opts.imageAttachment.base64Data) {
+    const lastTurn = historyContents[historyContents.length - 1];
+    lastTurn.parts = [
+      { text: userText },
+      {
+        inline_data: {
+          mime_type: opts.imageAttachment.mimeType || 'image/jpeg',
+          data: opts.imageAttachment.base64Data
+        }
+      }
+    ];
   }
 
   const candidatesModels = [primaryModel, 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest']
@@ -554,30 +680,130 @@ async function callGeminiApi(userText, opts = {}) {
   return { hasKey: true, text: null, error: `Gemini API báo lỗi mã ${lastStatus || 404}${lastDetail}. Bạn kiểm tra lại API Key tại Google AI Studio nhé.` };
 }
 
-async function buildReply(userText, calledName) {
+async function speakResultWithLiveVoice(textToRead) {
+  const clean = (textToRead || '').trim();
+  if (!clean) return { spokenAlready: false, remainingMs: 0 };
+  const prompt = `Hãy đọc lại tự nhiên bằng tiếng Việt nội dung sau cho người dùng, giữ nguyên thông tin chính và không thêm thắt:\n\n${clean}`;
+  const liveRes = await callGeminiLiveChat(prompt);
+  if (liveRes.ok && liveRes.gotAudio) {
+    return { spokenAlready: true, remainingMs: liveRes.remainingMs || 0 };
+  }
+  return { spokenAlready: false, remainingMs: 0 };
+}
+
+async function researchAndLearnTopic(topicText) {
+  const cleanTopic = (topicText || '').trim();
+  if (cleanTopic.length < 3) {
+    return { ok: false, error: 'Chủ đề cần học hơi ngắn, bạn nói rõ hơn một chút nhé.' };
+  }
+  const key = (state.geminiApiKey || '').trim();
+  if (!key) {
+    return { ok: false, error: 'Bạn hãy nhập Gemini API Key trong Cài đặt để AI tự tìm kiếm và học nhé.' };
+  }
+
+  const prompt =
+    `Người dùng yêu cầu bạn tìm hiểu và học chủ đề sau: "${cleanTopic}".\n` +
+    `Hãy tìm kiếm thông tin chính xác trên mạng bằng Google Search, rồi trả về DUY NHẤT một JSON thuần (không markdown) theo mẫu:\n` +
+    `{"title":"tiêu đề ngắn tối đa 8 từ","speakingStyle":"mẹo thực hành hoặc cách diễn đạt nổi bật (1 câu, có thể để trống)","keyTakeaways":"kiến thức cốt lõi và các bước chính đáng nhớ (2-3 câu súc tích)","spokenSummary":"câu trả lời tự nhiên bằng tiếng Việt tóm tắt ngắn gọn những gì vừa học được để đọc cho người dùng nghe (2-3 câu)"}`;
+
+  const gem = await callGeminiApi(prompt, { useSearchGrounding: true });
+  if (!gem.text) {
+    return { ok: false, error: gem.error || 'Chưa tìm được thông tin để học chủ đề này.' };
+  }
+
+  let title = cleanTopic.slice(0, 42) + (cleanTopic.length > 42 ? '...' : '');
+  let speakingStyle = '';
+  let keyTakeaways = gem.text;
+  let spokenSummary = gem.text;
+
+  try {
+    const match = gem.text.replace(/```json|```/gi, '').trim().match(/\{[\s\S]*\}/);
+    if (match) {
+      const parsed = JSON.parse(match[0]);
+      if (parsed.title) title = String(parsed.title).trim();
+      if (parsed.speakingStyle) speakingStyle = String(parsed.speakingStyle).trim();
+      if (parsed.keyTakeaways) keyTakeaways = String(parsed.keyTakeaways).trim();
+      if (parsed.spokenSummary) spokenSummary = String(parsed.spokenSummary).trim();
+    }
+  } catch (e) {}
+
+  state.learnings = state.learnings || [];
+  state.learnings.unshift({
+    id: 'lr_' + Date.now(),
+    title,
+    source: 'Tự tìm kiếm',
+    speakingStyle,
+    keyTakeaways,
+    learnedAt: new Date().toISOString()
+  });
+  if (state.learnings.length > 25) state.learnings = state.learnings.slice(0, 25);
+  saveState();
+  if (typeof renderLearnings === 'function') renderLearnings();
+  if (typeof showToast === 'function') showToast(`✨ Đã tìm hiểu & học: ${title}`);
+  return { ok: true, title, spokenSummary };
+}
+
+async function buildReply(userText, calledName, imageAttachment = null) {
   const lower = userText.toLowerCase();
   const ai = state.aiName;
   const user = state.userName;
   const intent = classifyInputIntent(userText);
 
+  const hasKey = Boolean((state.geminiApiKey || '').trim());
+  const maybeReadWithLive = async (resObj) => {
+    if (hasKey && state.liveReadLookup !== false && resObj && resObj.text && !resObj.isError) {
+      const liveVoice = await speakResultWithLiveVoice(resObj.text);
+      if (liveVoice.spokenAlready) {
+        return {
+          ...resObj,
+          spokenAlready: true,
+          remainingMs: liveVoice.remainingMs,
+          routeTag: resObj.routeTag ? `${resObj.routeTag} · Live` : 'Live Voice'
+        };
+      }
+    }
+    return resObj;
+  };
+
+  if (imageAttachment && imageAttachment.base64Data) {
+    if (!hasKey) {
+      return { text: 'Bạn hãy nhập Gemini API Key trong phần Cài đặt để An xem và phân tích hình ảnh nhé.', routeTag: 'Thị giác' };
+    }
+    const gemVision = await callGeminiApi(userText, { imageAttachment });
+    if (gemVision.text) {
+      return await maybeReadWithLive({ text: gemVision.text, routeTag: 'Thị giác' });
+    }
+    return { text: gemVision.error || 'An chưa phân tích được ảnh này, bạn thử lại nhé.', routeTag: 'Thị giác', isError: true };
+  }
+
+  if (intent === 'learn') {
+    const learned = await researchAndLearnTopic(userText);
+    if (learned.ok) {
+      return await maybeReadWithLive({ text: learned.spokenSummary, routeTag: 'Tự học' });
+    }
+    return { text: learned.error, routeTag: 'Tự học', isError: true };
+  }
+
   if (intent === 'location') {
     const loc = await getCurrentAddress();
-    if (loc.address) return { text: `Hiện tại bạn đang ở khu vực ${loc.address}.`, routeTag: 'Định vị' };
-    return { text: loc.error, routeTag: 'Định vị' };
+    if (loc.address) return await maybeReadWithLive({ text: `Hiện tại bạn đang ở khu vực ${loc.address}.`, routeTag: 'Định vị' });
+    return { text: loc.error, routeTag: 'Định vị', isError: true };
   }
 
   if (intent === 'weather') {
     const w = await requestGeoAndWeather();
     if (w && !w.error && w.temp !== null) {
-      return { text: `Hiện tại ở ${w.city} đang khoảng ${Math.round(w.temp)} độ C, trời ${w.description}, độ ẩm ${w.humidity} phần trăm.`, routeTag: 'Thời tiết' };
+      return await maybeReadWithLive({
+        text: `Hiện tại ở ${w.city} đang khoảng ${Math.round(w.temp)} độ C, trời ${w.description}, độ ẩm ${w.humidity} phần trăm.`,
+        routeTag: 'Thời tiết'
+      });
     }
-    if (w && w.error) return { text: w.error, routeTag: 'Thời tiết' };
+    if (w && w.error) return { text: w.error, routeTag: 'Thời tiết', isError: true };
     if (!(state.weatherApiKey || '').trim()) {
       return { text: 'Bạn hãy mở Cài đặt và nhập API Key của OpenWeatherMap để mình xem thời tiết cho bạn nhé.', routeTag: 'Thời tiết' };
     }
   }
 
-  const hasKey = Boolean((state.geminiApiKey || '').trim());
   if (intent === 'chat' && hasKey) {
     const liveRes = await callGeminiLiveChat(userText);
     if (liveRes.ok && (liveRes.gotAudio || liveRes.text)) {
@@ -593,9 +819,9 @@ async function buildReply(userText, calledName) {
   if (hasKey) {
     const gem = await callGeminiApi(userText, { useSearchGrounding: intent === 'lookup' });
     if (gem.text) {
-      return { text: gem.text, routeTag: intent === 'lookup' ? 'Tra cứu' : 'REST' };
+      return await maybeReadWithLive({ text: gem.text, routeTag: intent === 'lookup' ? 'Tra cứu' : 'REST' });
     }
-    if (gem.hasKey && gem.error) return { text: gem.error, routeTag: null };
+    if (gem.hasKey && gem.error) return { text: gem.error, routeTag: null, isError: true };
   }
 
   if (calledName) {
@@ -621,6 +847,14 @@ async function buildReply(userText, calledName) {
 
 async function analyzeAndLearnContent(sourceLabel, rawText) {
   const clean = (rawText || '').trim().slice(0, 8000);
+  if (clean.length < 4) {
+    showToast('Nội dung quá ngắn để AI học.');
+    return false;
+  }
+  if (sourceLabel !== 'Link' && clean.length < 100 && !/^https?:\/\//i.test(clean) && (state.geminiApiKey || '').trim()) {
+    const res = await researchAndLearnTopic(clean);
+    return res.ok;
+  }
   if (clean.length < 15) {
     showToast('Nội dung quá ngắn để AI học.');
     return false;
