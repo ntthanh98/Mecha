@@ -4,7 +4,8 @@ function createMessageNode(m) {
   const wrap = document.createElement('div');
   if (m.role === 'user') {
     wrap.className = 'flex justify-end msg-enter';
-    wrap.innerHTML = `<div class="max-w-[85%] bg-cyan-500/20 border border-cyan-400/35 text-cyan-50 rounded-2xl rounded-br-sm px-3.5 py-2 text-xs sm:text-sm leading-relaxed">${escapeHtml(m.text)}</div>`;
+    const imgBadge = m.hasImage ? '<div class="text-[10px] text-cyan-300/90 mb-0.5">📷 Đã đính kèm ảnh</div>' : '';
+    wrap.innerHTML = `<div class="max-w-[85%] bg-cyan-500/20 border border-cyan-400/35 text-cyan-50 rounded-2xl rounded-br-sm px-3.5 py-2 text-xs sm:text-sm leading-relaxed">${imgBadge}${escapeHtml(m.text)}</div>`;
   } else {
     wrap.className = 'flex justify-start msg-enter';
     const routeBadge = m.routeTag
@@ -35,6 +36,50 @@ function renderMessages() {
   el.scrollTop = el.scrollHeight;
 }
 
+function clearPendingImage() {
+  pendingImageAttachment = null;
+  const bar = document.getElementById('imagePreviewBar');
+  const thumb = document.getElementById('imagePreviewThumb');
+  const fileInp = document.getElementById('cameraFileInput');
+  if (bar) bar.classList.add('hidden');
+  if (thumb) thumb.src = '';
+  if (fileInp) fileInp.value = '';
+}
+
+function compressImageFile(file, maxDim = 1280, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không đọc được file ảnh'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Định dạng ảnh không hỗ trợ'));
+      img.onload = () => {
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          if (w >= h) {
+            h = Math.round((h * maxDim) / w);
+            w = maxDim;
+          } else {
+            w = Math.round((w * maxDim) / h);
+            h = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        const base64Data = dataUrl.split(',')[1] || '';
+        resolve({ mimeType: 'image/jpeg', base64Data, previewUrl: dataUrl, name: file.name || 'image.jpg' });
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 async function handleSpokenInput(transcript) {
   const text = transcript.trim();
   if (!text || isProcessingReply) return;
@@ -52,7 +97,9 @@ async function handleSpokenInput(transcript) {
   refreshAwakeTimeout();
   setVisualMode('listening');
 
-  const userMsg = { id: 'u_' + Date.now(), role: 'user', text, time: new Date().toISOString() };
+  const activeImage = pendingImageAttachment;
+  if (activeImage) clearPendingImage();
+  const userMsg = { id: 'u_' + Date.now(), role: 'user', text, hasImage: Boolean(activeImage), time: new Date().toISOString() };
   state.messages.push(userMsg);
   const learned = extractHabitsFromText(text);
   saveState();
@@ -63,7 +110,7 @@ async function handleSpokenInput(transcript) {
   try {
     if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
     setVisualMode('thinking');
-    const replyObj = await buildReply(text, calledName);
+    const replyObj = await buildReply(text, calledName, activeImage);
     const reply = replyObj.text;
     const isErrReply = /^(Gemini API báo lỗi|Lỗi OpenWeatherMap|Không kết nối được)/.test(reply);
     const aiMsg = {
@@ -85,13 +132,15 @@ async function handleSpokenInput(transcript) {
     }
     if (replyObj.spokenAlready) {
       lastAiSpokeText = reply;
-      const waitMs = Math.max(450, (replyObj.remainingMs || 0) + 200);
-      clearTimeout(window._speakSafetyTimer);
-      window._speakSafetyTimer = setTimeout(() => {
-        isAiSpeaking = false;
-        setVisualMode(isMicActive ? 'listening' : 'idle');
-        if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(450);
-      }, waitMs);
+      if (replyObj.remainingMs > 0) {
+        const waitMs = Math.max(450, replyObj.remainingMs + 200);
+        clearTimeout(window._speakSafetyTimer);
+        window._speakSafetyTimer = setTimeout(() => {
+          isAiSpeaking = false;
+          setVisualMode(isMicActive ? 'listening' : 'idle');
+          if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(450);
+        }, waitMs);
+      }
     } else {
       speakText(reply);
     }
@@ -281,12 +330,42 @@ document.addEventListener('DOMContentLoaded', () => {
     e.preventDefault();
     unlockAudioPlayback();
     const inp = document.getElementById('manualChatInput');
-    const val = inp.value.trim();
+    let val = inp.value.trim();
+    if (!val && pendingImageAttachment) {
+      val = 'Hãy xem ảnh này và mô tả hoặc giải thích ngắn gọn giúp mình.';
+    }
     if (!val) return;
     inp.value = '';
     isConversationAwake = true;
     handleSpokenInput(val);
   });
+
+  const camInput = document.getElementById('cameraFileInput');
+  const btnClearImg = document.getElementById('btnClearImage');
+  if (camInput) {
+    camInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const compressed = await compressImageFile(file);
+        pendingImageAttachment = compressed;
+        const bar = document.getElementById('imagePreviewBar');
+        const thumb = document.getElementById('imagePreviewThumb');
+        const lbl = document.getElementById('imagePreviewLabel');
+        if (thumb) thumb.src = compressed.previewUrl;
+        if (lbl) lbl.textContent = 'Đã đính kèm ảnh — hãy nói hoặc gõ câu hỏi';
+        if (bar) bar.classList.remove('hidden');
+        isConversationAwake = true;
+        refreshAwakeTimeout();
+        showToast('Đã đính kèm ảnh! Hãy nói hoặc bấm Gửi để An xem.');
+      } catch (err) {
+        showToast('Không xử lý được ảnh này, bạn thử ảnh khác nhé.');
+      }
+    });
+  }
+  if (btnClearImg) {
+    btnClearImg.addEventListener('click', clearPendingImage);
+  }
 
   const sidebar = document.getElementById('memorySidebar');
   const backdrop = document.getElementById('memoryBackdrop');
@@ -541,13 +620,41 @@ document.addEventListener('DOMContentLoaded', () => {
     speakText(`Chào ${inpUser.value.trim() || state.userName}, hệ thống giọng nói đã sẵn sàng.`);
   });
 
+  // Chuyển tab trong modal Cài đặt & nút hiện/ẩn API Key
+  const switchSettingsTab = (tabName) => {
+    const map = { voice: 'settingsTabVoice', keys: 'settingsTabKeys', cloud: 'settingsTabCloud' };
+    Object.entries(map).forEach(([k, id]) => {
+      const panel = document.getElementById(id);
+      if (panel) panel.classList.toggle('hidden', k !== tabName);
+    });
+    document.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.settingsTab === tabName);
+    });
+  };
+  document.querySelectorAll('[data-settings-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchSettingsTab(btn.dataset.settingsTab));
+  });
+  document.querySelectorAll('[data-toggle-secret]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = document.getElementById(btn.dataset.toggleSecret);
+      if (!target) return;
+      const isPwd = target.type === 'password';
+      target.type = isPwd ? 'text' : 'password';
+      btn.innerHTML = `<i data-lucide="${isPwd ? 'eye-off' : 'eye'}" class="w-3.5 h-3.5"></i>`;
+      if (window.lucide) window.lucide.createIcons();
+    });
+  });
+
   document.getElementById('btnOpenSettings').addEventListener('click', () => {
+    switchSettingsTab('voice');
     populateVoiceDropdown();
     inpAi.value = state.aiName;
     inpUser.value = state.userName;
     selPers.value = state.personality;
     inpGemKey.value = state.geminiApiKey || '';
     selGemModel.value = state.geminiModel || 'gemini-3.8-flash';
+    const togLiveRead = document.getElementById('toggleLiveReadLookup');
+    if (togLiveRead) togLiveRead.checked = state.liveReadLookup !== false;
     inpWeatherKey.value = state.weatherApiKey || '';
     inpDefCity.value = state.defaultCity || 'Hanoi';
     selVoice.value = state.voiceURI || '';
@@ -679,6 +786,8 @@ document.addEventListener('DOMContentLoaded', () => {
     state.personality = selPers.value;
     state.geminiApiKey = inpGemKey.value.trim();
     state.geminiModel = selGemModel.value;
+    const togLiveReadSave = document.getElementById('toggleLiveReadLookup');
+    if (togLiveReadSave) state.liveReadLookup = togLiveReadSave.checked;
     state.weatherApiKey = inpWeatherKey.value.trim();
     state.defaultCity = inpDefCity.value.trim() || 'Hanoi';
     state.voiceURI = selVoice.value;
@@ -717,3 +826,9 @@ document.addEventListener('DOMContentLoaded', () => {
     showToast('Đã làm mới toàn bộ trí nhớ.');
   });
 });
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}

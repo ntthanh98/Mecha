@@ -1,0 +1,828 @@
+// Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
+
+function addHabit(category, content) {
+  const trimmed = content.trim();
+  if (!trimmed) return false;
+  if (state.habits.some((h) => h.content.toLowerCase() === trimmed.toLowerCase())) return false;
+  state.habits.unshift({
+    id: 'h_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+    category,
+    content: trimmed,
+    learnedAt: new Date().toISOString()
+  });
+  saveState();
+  renderHabits();
+  return true;
+}
+
+function extractHabitsFromText(text) {
+  const lower = text.toLowerCase();
+  const learned = [];
+  const isQuestion = /\?$/.test(text.trim()) || /\b(gì|nào|đâu|ai|sao)\b/i.test(lower);
+
+  if (!isQuestion) {
+    const nameMatch = text.match(/(?:mình tên là|tôi tên là|gọi mình là)\s+([A-Za-zÀ-ỹ]+(?:\s+[A-Za-zÀ-ỹ]+){0,2})/i);
+    if (nameMatch && nameMatch[1]) {
+      const n = nameMatch[1].trim().replace(/[.,!?]+$/, '');
+      if (n.length >= 2 && n.length <= 25) {
+        state.userName = n;
+        if (addHabit('Tên gọi', `Tên của bạn là ${n}`)) learned.push(`Tên: ${n}`);
+      }
+    }
+  }
+
+  const likeMatch = text.match(/(?:mình thích|tôi thích|rất thích|hay uống|thích uống|thích ăn|ghiền|mê)\s+([^.,;!?]+?)(?=\s+(?:nhưng|mà|vì|nên|rồi)\b|[.,;!?]|$)/i);
+  if (!isQuestion && likeMatch && likeMatch[1]) {
+    const item = likeMatch[1].trim();
+    if (item.length >= 3 && item.length <= 60 && addHabit('Sở thích', `Thích ${item}`)) learned.push(`Thích ${item}`);
+  }
+  if ((lower.includes('thức khuya') || lower.includes('ngủ muộn')) && addHabit('Giờ giấc', 'Hay thức khuya')) {
+    learned.push('Hay thức khuya');
+  }
+  if ((lower.includes('buồn') || lower.includes('mệt') || lower.includes('áp lực')) && addHabit('Tâm trạng', 'Từng chia sẻ thấy mệt/áp lực')) {
+    learned.push('Ghi nhận tâm trạng');
+  }
+  return learned;
+}
+
+
+async function fetchOpenWeatherByCoordsOrCity(geo) {
+  const key = (state.weatherApiKey || '').trim();
+  if (!key) return null;
+  const query = geo
+    ? `lat=${geo.lat}&lon=${geo.lon}`
+    : `q=${encodeURIComponent((state.defaultCity || 'Hanoi').trim())}`;
+  try {
+    const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?${query}&appid=${encodeURIComponent(key)}&units=metric&lang=vi`);
+    if (!res.ok) return { error: `Lỗi OpenWeatherMap (${res.status})` };
+    const data = await res.json();
+    return {
+      city: data.name || state.defaultCity || 'Khu vực của bạn',
+      temp: data.main ? data.main.temp : null,
+      humidity: data.main ? data.main.humidity : null,
+      description: data.weather && data.weather[0] ? data.weather[0].description : ''
+    };
+  } catch (e) {
+    return { error: 'Không kết nối được dịch vụ thời tiết.' };
+  }
+}
+
+let currentAddress = null;
+
+async function getBrowserCoords() {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return null;
+  const geo = await new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      () => resolve(null),
+      { timeout: 3000, maximumAge: 300000, enableHighAccuracy: true }
+    );
+  });
+  if (geo) currentGeo = geo;
+  return currentGeo;
+}
+
+async function getCurrentAddress() {
+  const geo = await getBrowserCoords();
+  if (!geo) return { error: 'Bạn chưa bật hoặc chưa cấp quyền vị trí (GPS) cho trình duyệt nên mình chưa xác định được nơi bạn đang đứng.' };
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${geo.lat}&lon=${geo.lon}&accept-language=vi`);
+    if (res.ok) {
+      const data = await res.json();
+      const a = data.address || {};
+      const parts = [
+        a.road || a.pedestrian || a.residential,
+        a.suburb || a.quarter || a.neighbourhood || a.village,
+        a.city_district || a.county || a.town,
+        a.city || a.state
+      ].filter((v, i, arr) => v && arr.indexOf(v) === i);
+      const label = parts.join(', ') || data.display_name;
+      if (label) {
+        currentAddress = label;
+        return { address: label, geo };
+      }
+    }
+  } catch (e) {}
+  return { address: `tọa độ ${geo.lat.toFixed(4)}, ${geo.lon.toFixed(4)}`, geo };
+}
+
+async function requestGeoAndWeather() {
+  await getBrowserCoords();
+  const w = await fetchOpenWeatherByCoordsOrCity(currentGeo);
+  if (w && !w.error) currentWeather = w;
+  return w;
+}
+
+async function callGeminiSimplePrompt(promptText) {
+  const key = (state.geminiApiKey || '').trim();
+  if (!key) return null;
+  const model = state.geminiModel || 'gemini-3.8-flash';
+  try {
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: promptText }] }] })
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const parts = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+    return parts ? parts.map((p) => p.text || '').join('').trim() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function extractSmartMemoryWithGemini(recentMessages) {
+  const key = (state.geminiApiKey || '').trim();
+  if (!key || !recentMessages || recentMessages.length === 0) return [];
+  const existing = state.habits.slice(0, 20).map((h) => `[${h.category}] ${h.content}`).join('; ') || 'Chưa có';
+  const convo = recentMessages.map((m) => `${m.role === 'user' ? state.userName : state.aiName}: ${m.text}`).join('\n');
+  const prompt =
+    `Phân tích đoạn hội thoại sau để nắm bắt những điều thực sự có ý nghĩa về người dùng (${state.userName}): ` +
+    `hoạt động yêu thích, niềm vui, điều khiến họ hào hứng/bận tâm, mục tiêu hướng đến, hoặc thói quen/lối sống.\n` +
+    `Bộ nhớ đã có: ${existing}\n` +
+    `Hội thoại:\n${convo}\n\n` +
+    `Chỉ trả về JSON thuần (không markdown, không giải thích) theo mẫu: ` +
+    `{"insights":[{"category":"Hoạt động yêu thích|Niềm vui|Mục tiêu & Định hướng|Lối sống|Tên gọi","content":"cụm ngắn gọn tối đa 15 từ"}]}. ` +
+    `Nếu chỉ là câu xã giao (như "Ok", "Xin chào", hỏi thời tiết) hoặc trùng bộ nhớ đã có, trả về {"insights":[]}. Tối đa 2 mục mới.`;
+
+  const raw = await callGeminiSimplePrompt(prompt);
+  if (!raw) return [];
+  try {
+    const cleaned = raw.replace(/```json|```/gi, '').trim();
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (!match) return [];
+    const parsed = JSON.parse(match[0]);
+    const list = Array.isArray(parsed.insights) ? parsed.insights : [];
+    const added = [];
+    for (const item of list.slice(0, 2)) {
+      const cat = (item.category || 'Hoạt động yêu thích').trim();
+      const content = (item.content || '').trim();
+      if (content.length >= 4 && addHabit(cat, content)) {
+        added.push(`${cat}: ${content}`);
+      }
+    }
+    return added;
+  } catch (e) {
+    return [];
+  }
+}
+
+function buildSystemPrompt(opts = {}) {
+  const habitsText = state.habits.length > 0
+    ? state.habits.slice(0, 12).map((h) => h.content).join('; ')
+    : 'Chưa có thói quen nào';
+  const locationCtx = currentAddress ? ` Vị trí hiện tại của người dùng: ${currentAddress}.` : '';
+  const learnedStyles = (state.learnings || []).slice(0, 6).map((l) => l.speakingStyle).filter(Boolean).join(' | ');
+  const learnedKnowledge = (state.learnings || []).slice(0, 6).map((l) => `${l.title}: ${l.keyTakeaways}`).filter(Boolean).join(' ; ');
+  const styleLearnCtx = learnedStyles ? ` Cách nói chuyện & ngữ điệu đã học (hãy vận dụng tự nhiên, không cứng nhắc): ${learnedStyles}.` : '';
+  const knowledgeLearnCtx = learnedKnowledge ? ` Kiến thức đã học từ bài chia sẻ trước: ${learnedKnowledge}.` : '';
+  const weatherText = currentWeather
+    ? `${currentWeather.city}, ${Math.round(currentWeather.temp)}°C, ${currentWeather.description}`
+    : 'Chưa có dữ liệu thời tiết';
+  const nowStr = new Date().toLocaleString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const styleLabel = PERSONALITY_LABELS[state.personality] || PERSONALITY_LABELS.warm;
+  let historyBrief = '';
+  if (opts.includeHistorySummary && state.messages.length > 0) {
+    const recent = state.messages.slice(-6).map((m) => `${m.role === 'user' ? state.userName : state.aiName}: ${m.text}`).join(' | ');
+    historyBrief = ` Ngữ cảnh vừa trao đổi: ${recent}.`;
+  }
+  return (
+    `Bạn tên là ${state.aiName}, nói chuyện tự nhiên, thông minh và có chiều sâu như người bạn đồng hành thực thụ. ` +
+    `Người dùng tên là ${state.userName}. Phong cách giao tiếp: ${styleLabel}. Thời gian hiện tại: ${nowStr}. ` +
+    `Thói quen đã học của người dùng: ${habitsText}. Thời tiết hiện tại: ${weatherText}.${locationCtx}${styleLearnCtx}${knowledgeLearnCtx}${historyBrief} ` +
+    `Hãy trả lời bằng tiếng Việt tự nhiên, trực diện, mạch lạc (2-4 câu), dễ nghe khi nói thành tiếng, không dùng ký tự markdown.`
+  );
+}
+
+function classifyInputIntent(userText) {
+  const lower = userText.toLowerCase().trim();
+  const pad = ` ${lower} `;
+  if (/(?:\s)(tôi|mình|em|anh|chị|ta)\s+(?:đang\s+)?(?:ở đâu|chỗ nào|địa điểm nào)(?=[\s.,?!;:]|$)|(?:\s)(vị trí|tọa độ|địa chỉ)\s+(hiện tại|của tôi|của mình)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    return 'location';
+  }
+  if (/(?:\s)(thời tiết|nhiệt độ|bao nhiêu độ|mấy độ|trời hôm nay|mưa không|nắng không|dự báo)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    return 'weather';
+  }
+  if (/(?:\s)(đọc báo|bài báo|trang báo|tin tức|tin mới|báo hôm nay|thời sự|có gì mới|ngày hôm nay|hôm nay có|tìm kiếm|tìm giúp|tìm cho|tìm\s+\d*\s*bài|tra cứu|tra giúp|tìm hiểu|giải thích|khái niệm|định nghĩa|hướng dẫn|cách làm|công thức|lịch sử|tại sao|vì sao|là gì|ai là|khi nào|ở đâu|bao nhiêu|so sánh|tóm tắt|đánh giá|review|mấy giờ|ngày mấy|lịch âm|giá vàng|tỷ giá|giá xăng|chứng khoán|bitcoin|kết quả|xổ số|internet|google|mạng|trực tuyến)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    return 'lookup';
+  }
+  return 'chat';
+}
+
+// --- Gemini Live API (WebSocket) Manager for natural voice chat ---
+let liveWs = null;
+let liveSetupDone = false;
+let liveIdleTimer = null;
+let liveNeedsReconnect = false;
+let liveResumptionHandle = null;
+
+function closeLiveSocket(reason = 'Client idle') {
+  clearTimeout(liveIdleTimer);
+  if (liveWs) {
+    try {
+      if (liveWs.readyState === WebSocket.OPEN || liveWs.readyState === WebSocket.CONNECTING) {
+        liveWs.close(1000, reason);
+      }
+    } catch (e) {}
+  }
+  liveWs = null;
+  liveSetupDone = false;
+  liveNeedsReconnect = false;
+}
+
+function resetLiveIdleTimer() {
+  clearTimeout(liveIdleTimer);
+  liveIdleTimer = setTimeout(() => {
+    closeLiveSocket('Idle timeout guard');
+  }, 90000);
+}
+
+function pcm24kChunksToWavBlob(base64Chunks) {
+  const byteArrays = [];
+  let totalPcmBytes = 0;
+  for (const b64 of base64Chunks) {
+    const bin = atob(b64);
+    const len = bin.length;
+    const arr = new Uint8Array(len);
+    for (let i = 0; i < len; i++) arr[i] = bin.charCodeAt(i);
+    byteArrays.push(arr);
+    totalPcmBytes += len;
+  }
+  const wavBuffer = new ArrayBuffer(44 + totalPcmBytes);
+  const view = new DataView(wavBuffer);
+  const writeStr = (offset, str) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + totalPcmBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 24000, true);
+  view.setUint32(28, 48000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, totalPcmBytes, true);
+  const out = new Uint8Array(wavBuffer, 44);
+  let offset = 0;
+  for (const arr of byteArrays) {
+    out.set(arr, offset);
+    offset += arr.length;
+  }
+  return new Blob([wavBuffer], { type: 'audio/wav' });
+}
+
+async function playLiveWavFallback(base64Chunks, transcriptText) {
+  if (!base64Chunks.length || typeof ttsAudio === 'undefined') return false;
+  let wavUrl = null;
+  try {
+    if (typeof isIOS !== 'undefined' && isIOS && typeof lastRecPausedAt === 'number') {
+      const elapsed = Date.now() - lastRecPausedAt;
+      if (elapsed < 150) {
+        await new Promise((r) => setTimeout(r, 150 - elapsed));
+      }
+    }
+    const wavBlob = pcm24kChunksToWavBlob(base64Chunks);
+    wavUrl = URL.createObjectURL(wavBlob);
+    ttsAudio.pause();
+    ttsAudio.src = wavUrl;
+    isAiSpeaking = true;
+    lastAiSpokeText = transcriptText || '';
+    if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
+    setVisualMode('speaking');
+    targetEnergy = 0.6;
+    ttsAudio.onended = () => {
+      URL.revokeObjectURL(wavUrl);
+      isAiSpeaking = false;
+      lastAiSpokeEndedAt = Date.now();
+      targetEnergy = isMicActive ? 0.16 : 0.08;
+      setVisualMode(isMicActive ? 'listening' : 'idle');
+      if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(480);
+    };
+    ttsAudio.onerror = () => {
+      URL.revokeObjectURL(wavUrl);
+      isAiSpeaking = false;
+      setVisualMode(isMicActive ? 'listening' : 'idle');
+      if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(480);
+    };
+    await ttsAudio.play();
+    return true;
+  } catch (e) {
+    if (wavUrl) {
+      try { URL.revokeObjectURL(wavUrl); } catch (err) {}
+    }
+    isAiSpeaking = false;
+    setVisualMode(isMicActive ? 'listening' : 'idle');
+    if (typeof showToast === 'function' && e && e.name === 'NotAllowedError') {
+      showToast('Chạm nhẹ màn hình một lần để bật tiếng trên trình duyệt.');
+    }
+    return false;
+  }
+}
+
+function schedulePcm24kChunk(base64Pcm) {
+  const ctx = ensureLiveAudioCtx();
+  if (!ctx) return { remainingMs: 0, audible: false };
+  if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
+    ctx.resume().catch(() => {});
+  }
+  const audible = ctx.state === 'running';
+  const bin = atob(base64Pcm);
+  const byteLen = bin.length;
+  const bytes = new Uint8Array(byteLen);
+  for (let i = 0; i < byteLen; i++) bytes[i] = bin.charCodeAt(i);
+  const sampleCount = Math.floor(byteLen / 2);
+  if (sampleCount <= 0) return 0;
+  const floatData = new Float32Array(sampleCount);
+  const view = new DataView(bytes.buffer);
+  let sumSq = 0;
+  for (let i = 0; i < sampleCount; i++) {
+    const s = view.getInt16(i * 2, true) / 32768;
+    floatData[i] = s;
+    sumSq += s * s;
+  }
+  const rms = Math.sqrt(sumSq / sampleCount);
+  targetEnergy = Math.min(1, Math.max(0.28, rms * 3.8));
+
+  const audioBuf = ctx.createBuffer(1, sampleCount, 24000);
+  audioBuf.getChannelData(0).set(floatData);
+  const src = ctx.createBufferSource();
+  src.buffer = audioBuf;
+  src.connect(ctx.destination);
+
+  const now = ctx.currentTime;
+  if (liveNextPlayTime < now) liveNextPlayTime = now + 0.02;
+  src.start(liveNextPlayTime);
+  liveNextPlayTime += audioBuf.duration;
+  liveActiveSources.push(src);
+  src.onended = () => {
+    liveActiveSources = liveActiveSources.filter((item) => item !== src);
+  };
+  return { remainingMs: Math.max(0, (liveNextPlayTime - now) * 1000), audible };
+}
+
+function ensureLiveConnection(key) {
+  return new Promise((resolve, reject) => {
+    if (liveWs && liveWs.readyState === WebSocket.OPEN && liveSetupDone && !liveNeedsReconnect) {
+      resolve(liveWs);
+      return;
+    }
+    closeLiveSocket('Reconnecting');
+    const wsUrl = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(key)}`;
+    let ws;
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    liveWs = ws;
+    let settled = false;
+    const connTimer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        closeLiveSocket('Connect timeout');
+        reject(new Error('Live API timeout'));
+      }
+    }, 8000);
+
+    ws.onopen = () => {
+      const setupPayload = {
+        setup: {
+          model: 'models/gemini-4-live',
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: { voiceName: 'Aoede' }
+              }
+            }
+          },
+          outputAudioTranscription: {},
+          sessionResumption: liveResumptionHandle ? { handle: liveResumptionHandle } : {},
+          systemInstruction: {
+            parts: [{ text: buildSystemPrompt({ includeHistorySummary: true }) }]
+          }
+        }
+      };
+      ws.send(JSON.stringify(setupPayload));
+    };
+
+    ws.onerror = () => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(connTimer);
+        closeLiveSocket('WS error');
+        reject(new Error('Live WS error'));
+      }
+    };
+
+    ws.onclose = (ev) => {
+      liveSetupDone = false;
+      if (!settled) {
+        settled = true;
+        clearTimeout(connTimer);
+        reject(new Error(`Live WS closed (${ev.code})`));
+      }
+    };
+
+    ws.addEventListener('message', async (ev) => {
+      if (settled) return;
+      try {
+        const raw = typeof ev.data === 'string' ? ev.data : await ev.data.text();
+        const msg = JSON.parse(raw);
+        if (msg.setupComplete) {
+          settled = true;
+          clearTimeout(connTimer);
+          liveSetupDone = true;
+          resetLiveIdleTimer();
+          resolve(ws);
+        }
+      } catch (e) {}
+    });
+  });
+}
+
+async function callGeminiLiveChat(userText, onTranscriptDelta) {
+  const key = (state.geminiApiKey || '').trim();
+  if (!key) return { ok: false, fallbackReason: 'no-key' };
+
+  try {
+    const ws = await ensureLiveConnection(key);
+    const liveCtx = ensureLiveAudioCtx();
+    if (liveCtx && (liveCtx.state === 'suspended' || liveCtx.state === 'interrupted')) {
+      try { await liveCtx.resume(); } catch (e) {}
+    }
+    resetLiveIdleTimer();
+    stopLiveAudioQueue();
+
+    return await new Promise((resolve) => {
+      let transcript = '';
+      let gotAudio = false;
+      let remainingMs = 0;
+      let finished = false;
+      const bufferedPcmChunks = [];
+
+      const finishTurn = async (ok, reason) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(turnTimeout);
+        ws.removeEventListener('message', onMsg);
+        ws.removeEventListener('close', onClose);
+        ws.removeEventListener('error', onErr);
+        resetLiveIdleTimer();
+        if (!gotAudio && bufferedPcmChunks.length > 0) {
+          const playedWav = await playLiveWavFallback(bufferedPcmChunks, transcript.trim());
+          if (playedWav) {
+            gotAudio = true;
+            remainingMs = 0;
+          }
+        }
+        resolve({ ok, text: transcript.trim(), gotAudio, remainingMs, fallbackReason: reason || null });
+      };
+
+      const turnTimeout = setTimeout(() => {
+        if (gotAudio || transcript.trim()) {
+          finishTurn(true);
+        } else {
+          closeLiveSocket('Turn timeout');
+          finishTurn(false, 'turn-timeout');
+        }
+      }, 18000);
+
+      const onClose = (ev) => {
+        if (gotAudio || transcript.trim()) {
+          finishTurn(true);
+        } else {
+          finishTurn(false, `ws-close-${ev.code}`);
+        }
+      };
+
+      const onErr = () => {
+        if (!gotAudio && !transcript.trim()) {
+          finishTurn(false, 'ws-error');
+        }
+      };
+
+      const onMsg = async (ev) => {
+        try {
+          const raw = typeof ev.data === 'string' ? ev.data : await ev.data.text();
+          const msg = JSON.parse(raw);
+          if (msg.sessionResumptionUpdate && msg.sessionResumptionUpdate.newHandle) {
+            liveResumptionHandle = msg.sessionResumptionUpdate.newHandle;
+          }
+          if (msg.goAway) {
+            liveNeedsReconnect = true;
+          }
+          const sc = msg.serverContent;
+          if (sc) {
+            if (sc.modelTurn && Array.isArray(sc.modelTurn.parts)) {
+              for (const part of sc.modelTurn.parts) {
+                if (part.inlineData && part.inlineData.data) {
+                  bufferedPcmChunks.push(part.inlineData.data);
+                  const sched = schedulePcm24kChunk(part.inlineData.data);
+                  if (sched.audible) {
+                    if (!gotAudio) {
+                      gotAudio = true;
+                      isAiSpeaking = true;
+                      if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
+                      setVisualMode('speaking');
+                    }
+                    remainingMs = sched.remainingMs;
+                  }
+                }
+              }
+            }
+            if (sc.outputTranscription && sc.outputTranscription.text) {
+              transcript += sc.outputTranscription.text;
+              if (typeof onTranscriptDelta === 'function') {
+                onTranscriptDelta(transcript);
+              }
+            }
+            if (sc.turnComplete) {
+              finishTurn(true);
+            }
+          }
+        } catch (e) {}
+      };
+
+      ws.addEventListener('message', onMsg);
+      ws.addEventListener('close', onClose);
+      ws.addEventListener('error', onErr);
+      ws.send(JSON.stringify({ realtimeInput: { text: userText } }));
+    });
+  } catch (err) {
+    return { ok: false, fallbackReason: err.message || 'live-connect-failed' };
+  }
+}
+
+async function callGeminiApi(userText, opts = {}) {
+  const key = (state.geminiApiKey || '').trim();
+  if (!key) return { hasKey: false, text: null, error: null };
+
+  const primaryModel = state.geminiModel || 'gemini-3.8-flash';
+  const systemPrompt = buildSystemPrompt();
+
+  const historyContents = state.messages.slice(-10).map((m) => ({
+    role: m.role === 'user' ? 'user' : 'model',
+    parts: [{ text: m.text }]
+  }));
+  if (historyContents.length === 0 || historyContents[historyContents.length - 1].parts[0].text !== userText) {
+    historyContents.push({ role: 'user', parts: [{ text: userText }] });
+  }
+  if (opts.imageAttachment && opts.imageAttachment.base64Data) {
+    const lastTurn = historyContents[historyContents.length - 1];
+    lastTurn.parts = [
+      { text: userText },
+      {
+        inline_data: {
+          mime_type: opts.imageAttachment.mimeType || 'image/jpeg',
+          data: opts.imageAttachment.base64Data
+        }
+      }
+    ];
+  }
+
+  const candidatesModels = [primaryModel, 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest']
+    .filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+
+  let lastStatus = null;
+  let lastDetail = '';
+  for (const model of candidatesModels) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+      const payload = {
+        system_instruction: { parts: [{ text: systemPrompt }] },
+        contents: historyContents
+      };
+      if (opts.useSearchGrounding) {
+        payload.tools = [{ google_search: {} }];
+      }
+      let res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (res.status === 400 && opts.useSearchGrounding) {
+        delete payload.tools;
+        res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+      }
+      if (res.status === 404) {
+        lastStatus = 404;
+        continue;
+      }
+      if (!res.ok) {
+        lastStatus = res.status;
+        try {
+          const errJson = await res.json();
+          lastDetail = errJson && errJson.error && errJson.error.message ? ` (${errJson.error.message})` : '';
+        } catch (e) {}
+        return { hasKey: true, text: null, error: `Gemini API báo lỗi mã ${res.status}${lastDetail}.` };
+      }
+      const data = await res.json();
+      const parts = data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts;
+      const text = parts ? parts.map((p) => p.text || '').join('').trim() : '';
+      if (model !== state.geminiModel) {
+        state.geminiModel = model;
+        saveState();
+      }
+      return { hasKey: true, text: text || null, error: text ? null : 'Gemini chưa trả về nội dung.' };
+    } catch (e) {
+      return { hasKey: true, text: null, error: 'Không kết nối được với Gemini API lúc này.' };
+    }
+  }
+  // Dynamic fallback: query available models for this exact API Key
+  try {
+    const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+    if (listRes.ok) {
+      const listData = await listRes.json();
+      const available = (listData.models || [])
+        .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map((m) => String(m.name || '').replace(/^models\//, ''))
+        .filter((n) => n.includes('gemini') && !n.includes('image') && !n.includes('tts') && !n.includes('audio'));
+      const picked = available.find((n) => n.includes('flash')) || available[0];
+      if (picked) {
+        const retryRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(picked)}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ system_instruction: { parts: [{ text: systemPrompt }] }, contents: historyContents })
+        });
+        if (retryRes.ok) {
+          const retryData = await retryRes.json();
+          const parts = retryData.candidates && retryData.candidates[0] && retryData.candidates[0].content && retryData.candidates[0].content.parts;
+          const text = parts ? parts.map((p) => p.text || '').join('').trim() : '';
+          if (text) {
+            state.geminiModel = picked;
+            saveState();
+            return { hasKey: true, text, error: null };
+          }
+        }
+      }
+    }
+  } catch (e) {}
+
+  return { hasKey: true, text: null, error: `Gemini API báo lỗi mã ${lastStatus || 404}${lastDetail}. Bạn kiểm tra lại API Key tại Google AI Studio nhé.` };
+}
+
+async function speakResultWithLiveVoice(textToRead) {
+  const clean = (textToRead || '').trim();
+  if (!clean) return { spokenAlready: false, remainingMs: 0 };
+  const prompt = `Hãy đọc lại tự nhiên bằng tiếng Việt nội dung sau cho người dùng, giữ nguyên thông tin chính và không thêm thắt:\n\n${clean}`;
+  const liveRes = await callGeminiLiveChat(prompt);
+  if (liveRes.ok && liveRes.gotAudio) {
+    return { spokenAlready: true, remainingMs: liveRes.remainingMs || 0 };
+  }
+  return { spokenAlready: false, remainingMs: 0 };
+}
+
+async function buildReply(userText, calledName, imageAttachment = null) {
+  const lower = userText.toLowerCase();
+  const ai = state.aiName;
+  const user = state.userName;
+  const intent = classifyInputIntent(userText);
+
+  const hasKey = Boolean((state.geminiApiKey || '').trim());
+  const maybeReadWithLive = async (resObj) => {
+    if (hasKey && state.liveReadLookup !== false && resObj && resObj.text && !resObj.isError) {
+      const liveVoice = await speakResultWithLiveVoice(resObj.text);
+      if (liveVoice.spokenAlready) {
+        return {
+          ...resObj,
+          spokenAlready: true,
+          remainingMs: liveVoice.remainingMs,
+          routeTag: resObj.routeTag ? `${resObj.routeTag} · Live` : 'Live Voice'
+        };
+      }
+    }
+    return resObj;
+  };
+
+  if (imageAttachment && imageAttachment.base64Data) {
+    if (!hasKey) {
+      return { text: 'Bạn hãy nhập Gemini API Key trong phần Cài đặt để An xem và phân tích hình ảnh nhé.', routeTag: 'Thị giác' };
+    }
+    const gemVision = await callGeminiApi(userText, { imageAttachment });
+    if (gemVision.text) {
+      return await maybeReadWithLive({ text: gemVision.text, routeTag: 'Thị giác' });
+    }
+    return { text: gemVision.error || 'An chưa phân tích được ảnh này, bạn thử lại nhé.', routeTag: 'Thị giác', isError: true };
+  }
+
+  if (intent === 'location') {
+    const loc = await getCurrentAddress();
+    if (loc.address) return await maybeReadWithLive({ text: `Hiện tại bạn đang ở khu vực ${loc.address}.`, routeTag: 'Định vị' });
+    return { text: loc.error, routeTag: 'Định vị', isError: true };
+  }
+
+  if (intent === 'weather') {
+    const w = await requestGeoAndWeather();
+    if (w && !w.error && w.temp !== null) {
+      return await maybeReadWithLive({
+        text: `Hiện tại ở ${w.city} đang khoảng ${Math.round(w.temp)} độ C, trời ${w.description}, độ ẩm ${w.humidity} phần trăm.`,
+        routeTag: 'Thời tiết'
+      });
+    }
+    if (w && w.error) return { text: w.error, routeTag: 'Thời tiết', isError: true };
+    if (!(state.weatherApiKey || '').trim()) {
+      return { text: 'Bạn hãy mở Cài đặt và nhập API Key của OpenWeatherMap để mình xem thời tiết cho bạn nhé.', routeTag: 'Thời tiết' };
+    }
+  }
+
+  if (intent === 'chat' && hasKey) {
+    const liveRes = await callGeminiLiveChat(userText);
+    if (liveRes.ok && (liveRes.gotAudio || liveRes.text)) {
+      return {
+        text: liveRes.text || 'An vừa trả lời bằng giọng nói trực tiếp.',
+        spokenAlready: liveRes.gotAudio,
+        remainingMs: liveRes.remainingMs,
+        routeTag: 'Live Voice'
+      };
+    }
+  }
+
+  if (hasKey) {
+    const gem = await callGeminiApi(userText, { useSearchGrounding: intent === 'lookup' });
+    if (gem.text) {
+      return await maybeReadWithLive({ text: gem.text, routeTag: intent === 'lookup' ? 'Tra cứu' : 'REST' });
+    }
+    if (gem.hasKey && gem.error) return { text: gem.error, routeTag: null, isError: true };
+  }
+
+  if (calledName) {
+    const w = currentWeather && currentWeather.temp !== null ? ` Ở ${currentWeather.city} đang ${Math.round(currentWeather.temp)} độ.` : '';
+    return { text: `${getTimeGreeting()} ${user}! ${ai} đang nghe đây.${w} Bạn muốn hỏi kiến thức, xem thời tiết hay tâm sự gì nào?`, routeTag: null };
+  }
+  if (lower.includes('kể chuyện')) {
+    const s = STORIES[state.storyIndex++ % STORIES.length];
+    saveState();
+    return { text: s, routeTag: null };
+  }
+  if (lower.includes('vui') || lower.includes('chuyện cười')) {
+    const j = JOKES[state.jokeIndex++ % JOKES.length];
+    saveState();
+    return { text: j, routeTag: null };
+  }
+  if (lower.includes('buồn') || lower.includes('mệt') || lower.includes('tâm sự')) {
+    return { text: `Nghe ${user} nói vậy ${ai} thương quá. Cứ kể hết ra đây, ${ai} đang ngồi lắng nghe bạn đây.`, routeTag: null };
+  }
+  return { text: `${ai} đã nghe rõ rồi ${user}. Bạn hãy nhập Gemini API Key trong phần Cài đặt để mình trò chuyện thông minh và nhớ ngữ cảnh sâu hơn nhé.`, routeTag: null };
+}
+
+
+async function analyzeAndLearnContent(sourceLabel, rawText) {
+  const clean = (rawText || '').trim().slice(0, 8000);
+  if (clean.length < 15) {
+    showToast('Nội dung quá ngắn để AI học.');
+    return false;
+  }
+
+  let title = sourceLabel === 'Link' ? 'Bài viết chia sẻ' : (clean.slice(0, 40) + (clean.length > 40 ? '...' : ''));
+  let speakingStyle = '';
+  let keyTakeaways = clean.slice(0, 140) + (clean.length > 140 ? '...' : '');
+
+  if ((state.geminiApiKey || '').trim()) {
+    const prompt =
+      `Đọc kỹ nội dung sau và rút ra bài học để AI giao tiếp tự nhiên, gần gũi, không bị cứng nhắc câu từ.\n` +
+      `Nội dung:\n${clean}\n\n` +
+      `Chỉ trả về JSON thuần (không markdown) theo mẫu:\n` +
+      `{"title":"tiêu đề ngắn tối đa 8 từ","speakingStyle":"cách xưng hô, từ ngữ, nhịp câu, sắc thái tự nhiên rút ra (1-2 câu)","keyTakeaways":"kiến thức hoặc quan điểm cốt lõi đáng nhớ (1-2 câu)"}`;
+    const raw = await callGeminiSimplePrompt(prompt);
+    if (raw) {
+      try {
+        const match = raw.replace(/```json|```/gi, '').trim().match(/\{[\s\S]*\}/);
+        if (match) {
+          const parsed = JSON.parse(match[0]);
+          if (parsed.title) title = parsed.title.trim();
+          if (parsed.speakingStyle) speakingStyle = parsed.speakingStyle.trim();
+          if (parsed.keyTakeaways) keyTakeaways = parsed.keyTakeaways.trim();
+        }
+      } catch (e) {}
+    }
+  } else {
+    showToast('Chưa có Gemini Key — tạm lưu nội dung thô.');
+  }
+
+  state.learnings = state.learnings || [];
+  state.learnings.unshift({
+    id: 'lr_' + Date.now(),
+    title,
+    source: sourceLabel,
+    speakingStyle,
+    keyTakeaways,
+    learnedAt: new Date().toISOString()
+  });
+  if (state.learnings.length > 25) state.learnings = state.learnings.slice(0, 25);
+  saveState();
+  renderLearnings();
+  return true;
+}
+
+// Premium Three.js 3D Sci-Fi Core + Voice-Reactive Waveform Engine (with 2D fallback)

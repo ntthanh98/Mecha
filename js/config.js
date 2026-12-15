@@ -8,6 +8,7 @@ const DEFAULT_STATE = {
   personality: 'warm',
   geminiApiKey: '',
   geminiModel: 'gemini-3.8-flash',
+  liveReadLookup: true,
   weatherApiKey: '',
   defaultCity: 'Hanoi',
   voiceURI: '',
@@ -60,6 +61,8 @@ let lastCommittedAt = 0;
 let lastHandledText = '';
 let lastHandledAt = 0;
 let isProcessingReply = false;
+let lastRecPausedAt = 0;
+let pendingImageAttachment = null;
 let userTurnCountSinceMemory = 0;
 const ttsAudio = new Audio();
 
@@ -134,4 +137,3 @@ function showToast(msg) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => box.classList.add('hidden'), 3000);
 }
-

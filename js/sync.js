@@ -8,7 +8,9 @@ const SUPABASE_SETUP_SQL = `create table if not exists an_sync_profiles (
 alter table an_sync_profiles enable row level security;
 drop policy if exists "Allow anon sync" on an_sync_profiles;
 create policy "Allow anon sync" on an_sync_profiles
-  for all using (true) with check (true);`;
+  for all using (true) with check (true);
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.an_sync_profiles to anon, authenticated;`;
 
 let cloudPushTimer = null;
 let isCloudSyncBusy = false;
@@ -29,6 +31,16 @@ function buildSupabaseHeaders(extra = {}) {
 
 function isCloudSyncConfigured() {
   return Boolean(getSupabaseBaseUrl() && (state.supabaseKey || '').trim() && (state.syncId || '').trim());
+}
+
+function refreshSettingsModalInputs() {
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el && val !== undefined && val !== null) el.value = val;
+  };
+  setVal('inputAiName', state.aiName);
+  setVal('inputUserName', state.userName);
+  setVal('selectPersonality', state.personality);
 }
 
 function updateSyncStatusUi(msg, isError = false) {
@@ -128,6 +140,7 @@ async function pullCloudState(silent = false) {
     window._isApplyingCloudSync = false;
   }
 
+  refreshSettingsModalInputs();
   if (typeof updateUiLabels === 'function') updateUiLabels();
   if (typeof renderMessages === 'function') renderMessages();
   if (typeof renderHabits === 'function') renderHabits();

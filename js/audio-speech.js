@@ -10,6 +10,7 @@ let lastAiSpokeEndedAt = 0;
 function pauseRecognitionForSpeech() {
   clearTimeout(interimCommitTimer);
   lastInterimText = '';
+  lastRecPausedAt = Date.now();
   const el = document.getElementById('interimTranscript');
   if (el) el.textContent = '';
   if (recognition) {
@@ -48,14 +49,28 @@ function ensureLiveAudioCtx() {
   if (!liveAudioCtx) {
     liveAudioCtx = new Ctx();
   }
-  if (liveAudioCtx.state === 'suspended') {
+  try {
+    if (navigator.audioSession && navigator.audioSession.type !== 'playback') {
+      navigator.audioSession.type = 'playback';
+    }
+  } catch (e) {}
+  if (liveAudioCtx.state === 'suspended' || liveAudioCtx.state === 'interrupted') {
     liveAudioCtx.resume().catch(() => {});
   }
   return liveAudioCtx;
 }
 
 function unlockAudioPlayback() {
-  ensureLiveAudioCtx();
+  const ctx = ensureLiveAudioCtx();
+  if (ctx) {
+    try {
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch (e) {}
+  }
   if (typeof window.speechSynthesis !== 'undefined') {
     try {
       const unlock = new SpeechSynthesisUtterance(' ');
@@ -384,3 +399,12 @@ async function startMicAndSpeech() {
   }
 }
 
+
+// Tự động mở khóa âm thanh ở lần chạm đầu tiên trên iOS Safari / Chrome
+['pointerdown', 'touchstart'].forEach((evtName) => {
+  document.addEventListener(evtName, () => {
+    if (!isAudioUnlocked || (liveAudioCtx && liveAudioCtx.state !== 'running')) {
+      unlockAudioPlayback();
+    }
+  }, { passive: true });
+});
