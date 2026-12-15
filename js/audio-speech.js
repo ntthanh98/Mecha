@@ -1,8 +1,13 @@
+// @version v2026.12.16-d | @updated 2026-12-16 01:16+07 | Expressive TTS + Story Sound Effects
 // Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
 
 ttsAudio.playsInline = true;
+const storyBgmAudio = new Audio();
+storyBgmAudio.playsInline = true;
+storyBgmAudio.loop = true;
 let isAudioUnlocked = false;
 let currentAudioUrl = null;
+let currentBgmUrl = null;
 let liveAudioCtx = null;
 let liveGainNode = null;
 let liveCompressorNode = null;
@@ -228,7 +233,49 @@ function stopAllSpeech() {
     URL.revokeObjectURL(currentAudioUrl);
     currentAudioUrl = null;
   }
+  stopStoryBgm();
   isAiSpeaking = false;
+}
+
+function stopStoryBgm() {
+  try {
+    storyBgmAudio.pause();
+    storyBgmAudio.currentTime = 0;
+  } catch (e) {}
+  if (currentBgmUrl) {
+    URL.revokeObjectURL(currentBgmUrl);
+    currentBgmUrl = null;
+  }
+}
+
+async function playElevenSoundEffect(promptText, volume = 0.28) {
+  const elevenKey = (state.elevenApiKey || '').trim();
+  if (!elevenKey || !promptText) return false;
+  try {
+    const res = await fetch('https://api.elevenlabs.io/v1/sound-generation', {
+      method: 'POST',
+      headers: {
+        'xi-api-key': elevenKey,
+        'Content-Type': 'application/json',
+        'Accept': 'audio/mpeg'
+      },
+      body: JSON.stringify({
+        text: promptText,
+        duration_seconds: 8,
+        prompt_influence: 0.4
+      })
+    });
+    if (!res.ok) return false;
+    const blob = await res.blob();
+    stopStoryBgm();
+    currentBgmUrl = URL.createObjectURL(blob);
+    storyBgmAudio.src = currentBgmUrl;
+    storyBgmAudio.volume = volume;
+    await storyBgmAudio.play();
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 function speakWithBrowser(clean) {
@@ -256,6 +303,7 @@ function speakWithBrowser(clean) {
     if (finished) return;
     finished = true;
     clearTimeout(window._speakSafetyTimer);
+    stopStoryBgm();
     isAiSpeaking = false;
     setVisualMode(isMicActive ? 'listening' : 'idle');
     resumeRecognitionAfterSpeech(480);
@@ -269,7 +317,7 @@ function speakWithBrowser(clean) {
   }, isIOS ? 80 : 0);
 }
 
-async function speakText(text) {
+async function speakText(text, opts = {}) {
   try {
     const clean = text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim();
     if (!clean) return;
@@ -277,6 +325,10 @@ async function speakText(text) {
 
     lastAiSpokeText = clean;
     pauseRecognitionForSpeech();
+
+    if (opts.sfxPrompt) {
+      playElevenSoundEffect(opts.sfxPrompt, 0.28);
+    }
 
     const elevenKey = (state.elevenApiKey || '').trim();
     if (elevenKey) {
@@ -286,7 +338,7 @@ async function speakText(text) {
       setVisualMode('speaking');
 
       try {
-        const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
+        const callElevenTts = (vId) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(vId)}`, {
           method: 'POST',
           headers: {
             'xi-api-key': elevenKey,
@@ -296,9 +348,29 @@ async function speakText(text) {
           body: JSON.stringify({
             text: clean,
             model_id: modelId,
-            voice_settings: { stability: 0.5, similarity_boost: 0.75 }
+            voice_settings: opts.expressive
+              ? (modelId === 'eleven_multilingual_v2'
+                  ? { stability: 0.35, similarity_boost: 0.78, style: 0.45, use_speaker_boost: true }
+                  : { stability: 0.35, similarity_boost: 0.78 })
+              : { stability: 0.5, similarity_boost: 0.75 }
           })
         });
+
+        let res = await callElevenTts(voiceId);
+        if (!res.ok && (res.status === 400 || res.status === 404 || res.status === 422)) {
+          try {
+            const vRes = await fetch('https://api.elevenlabs.io/v1/voices', {
+              headers: { 'xi-api-key': elevenKey }
+            });
+            if (vRes.ok) {
+              const vData = await vRes.json();
+              const firstVoice = vData && Array.isArray(vData.voices) && vData.voices[0];
+              if (firstVoice && firstVoice.voice_id && firstVoice.voice_id !== voiceId) {
+                res = await callElevenTts(firstVoice.voice_id);
+              }
+            }
+          } catch (e) {}
+        }
 
         if (res.ok) {
           const blob = await res.blob();
@@ -314,6 +386,7 @@ async function speakText(text) {
               URL.revokeObjectURL(currentAudioUrl);
               currentAudioUrl = null;
             }
+            stopStoryBgm();
             isAiSpeaking = false;
             setVisualMode(isMicActive ? 'listening' : 'idle');
             resumeRecognitionAfterSpeech(480);
@@ -325,7 +398,13 @@ async function speakText(text) {
           await ttsAudio.play();
           return;
         }
-        showToast(`ElevenLabs lỗi (${res.status}), chuyển sang giọng máy.`);
+        let elevenDetail = '';
+        try {
+          const errData = await res.json();
+          const d = errData && errData.detail;
+          elevenDetail = typeof d === 'string' ? d : (d && (d.message || d.status)) || '';
+        } catch (e) {}
+        showToast(elevenDetail ? `ElevenLabs (${res.status}): ${elevenDetail.slice(0, 70)}` : `ElevenLabs lỗi (${res.status}), chuyển sang giọng máy.`);
       } catch (e) {
         showToast('Không phát được ElevenLabs, chuyển sang giọng máy.');
       }

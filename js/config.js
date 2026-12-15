@@ -1,3 +1,4 @@
+// @version v2026.12.16-weather | @updated 2026-12-16 00:54+07 | 2026-12-15 (YouTube Music)
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';

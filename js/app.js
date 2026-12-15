@@ -1,3 +1,4 @@
+// @version v2026.12.16-f | @updated 2026-12-16 01:52+07 | Apple-style Boot Intro + Plasma Logo
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -100,15 +101,20 @@ function loadYouTubeIframeApi() {
   return ytApiLoadingPromise;
 }
 
-function setMusicPlayingUi(playing) {
+function setMusicPlayingUi(playing, needsTap = false) {
   isMusicPlaying = Boolean(playing);
   const stage = document.getElementById('musicStage');
   const btn = document.getElementById('btnMusicPlayPause');
   if (stage) stage.classList.toggle('is-playing', isMusicPlaying);
   if (btn) {
-    btn.innerHTML = isMusicPlaying
-      ? '<i data-lucide="pause" class="w-3.5 h-3.5"></i><span id="musicPlayPauseLabel">Tạm dừng</span>'
-      : '<i data-lucide="play" class="w-3.5 h-3.5"></i><span id="musicPlayPauseLabel">Phát tiếp</span>';
+    const label = isMusicPlaying ? 'Tạm dừng' : (needsTap ? 'Chạm để phát nhạc' : 'Phát tiếp');
+    const icon = isMusicPlaying ? 'pause' : 'play';
+    btn.innerHTML = `<i data-lucide="${icon}" class="w-3.5 h-3.5"></i><span id="musicPlayPauseLabel">${label}</span>`;
+    if (needsTap) {
+      btn.classList.add('ring-2', 'ring-cyan-300', 'animate-pulse');
+    } else {
+      btn.classList.remove('ring-2', 'ring-cyan-300', 'animate-pulse');
+    }
     if (window.lucide) window.lucide.createIcons();
   }
 }
@@ -206,10 +212,13 @@ function openWeatherMode(initialWeather) {
   }
 }
 
+let ytAutoplayWatchdog = null;
+
 async function openYouTubeMusicMode(track) {
   if (!track || !track.videoId) return;
   if (typeof stopAllSpeech === 'function') stopAllSpeech();
   if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
+  if (typeof setAudioSessionMode === 'function') setAudioSessionMode('playback');
   if (typeof stopWeatherMode === 'function') stopWeatherMode(true);
 
   const orbStage = document.getElementById('orbStage');
@@ -228,23 +237,59 @@ async function openYouTubeMusicMode(track) {
   setMusicPlayingUi(true);
 
   await loadYouTubeIframeApi();
+  clearTimeout(ytAutoplayWatchdog);
+  const armAutoplayCheck = () => {
+    clearTimeout(ytAutoplayWatchdog);
+    ytAutoplayWatchdog = setTimeout(() => {
+      try {
+        if (ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
+          const st = ytPlayer.getPlayerState();
+          if (st !== 1 && st !== 3) {
+            setMusicPlayingUi(false, true);
+            if (typeof showToast === 'function') showToast('Trình duyệt chặn tự phát — chạm "Chạm để phát nhạc" để bật tiếng.');
+          }
+        }
+      } catch (e) {}
+    }, 1600);
+  };
+
   if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
-    ytPlayer.loadVideoById(track.videoId);
+    try {
+      if (typeof ytPlayer.unMute === 'function') ytPlayer.unMute();
+      if (typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(100);
+      ytPlayer.loadVideoById(track.videoId);
+      if (typeof ytPlayer.playVideo === 'function') ytPlayer.playVideo();
+    } catch (e) {}
+    armAutoplayCheck();
   } else {
     ytPlayer = new window.YT.Player('ytPlayerHost', {
-      height: '1',
-      width: '1',
+      height: '90',
+      width: '160',
       videoId: track.videoId,
-      playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0, controls: 1 },
       events: {
         onReady: (ev) => {
-          try { ev.target.playVideo(); } catch (e) {}
+          try {
+            if (typeof ev.target.unMute === 'function') ev.target.unMute();
+            if (typeof ev.target.setVolume === 'function') ev.target.setVolume(100);
+            ev.target.playVideo();
+          } catch (e) {}
+          armAutoplayCheck();
         },
         onStateChange: (ev) => {
           if (!window.YT || !window.YT.PlayerState) return;
-          if (ev.data === window.YT.PlayerState.PLAYING) setMusicPlayingUi(true);
-          else if (ev.data === window.YT.PlayerState.PAUSED) setMusicPlayingUi(false);
-          else if (ev.data === window.YT.PlayerState.ENDED) setMusicPlayingUi(false);
+          if (ev.data === window.YT.PlayerState.PLAYING) {
+            clearTimeout(ytAutoplayWatchdog);
+            try {
+              if (typeof ev.target.unMute === 'function') ev.target.unMute();
+              if (typeof ev.target.setVolume === 'function') ev.target.setVolume(100);
+            } catch (e) {}
+            setMusicPlayingUi(true);
+          } else if (ev.data === window.YT.PlayerState.PAUSED) {
+            setMusicPlayingUi(false);
+          } else if (ev.data === window.YT.PlayerState.ENDED) {
+            setMusicPlayingUi(false);
+          }
         }
       }
     });
@@ -318,7 +363,7 @@ async function handleSpokenInput(transcript) {
         }, waitMs);
       }
     } else {
-      speakText(reply);
+      speakText(reply, { expressive: Boolean(replyObj.expressive), sfxPrompt: replyObj.sfxPrompt || null });
     }
 
     // Background smart memory extraction via Gemini every 2 user turns (or rich sharing)
@@ -404,6 +449,18 @@ function updateUiLabels() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  const bootIntro = document.getElementById('appleBootIntro');
+  const introName = document.getElementById('introAiName');
+  if (introName) introName.textContent = state.aiName || 'An';
+  if (bootIntro) {
+    const dismissIntro = () => {
+      if (bootIntro.classList.contains('is-leaving')) return;
+      bootIntro.classList.add('is-leaving');
+      setTimeout(() => bootIntro.classList.add('hidden'), 520);
+    };
+    bootIntro.addEventListener('click', dismissIntro);
+    setTimeout(dismissIntro, 1950);
+  }
   if (window.lucide) window.lucide.createIcons();
   initSciFiVisuals();
   updateUiLabels();
@@ -554,6 +611,9 @@ document.addEventListener('DOMContentLoaded', () => {
           ytPlayer.pauseVideo();
           setMusicPlayingUi(false);
         } else {
+          if (typeof setAudioSessionMode === 'function') setAudioSessionMode('playback');
+          if (typeof ytPlayer.unMute === 'function') ytPlayer.unMute();
+          if (typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(100);
           ytPlayer.playVideo();
           setMusicPlayingUi(true);
         }

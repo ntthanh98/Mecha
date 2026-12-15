@@ -1,3 +1,4 @@
+// @version v2026.12.16-f | @updated 2026-12-16 01:52+07
 // Service Worker cho PWA An AI (tối ưu iPhone & Desktop: luôn ưu tiên bản mới nhất khi có mạng)
 const CACHE_NAME = 'an-ai-pwa-v1';
 const APP_SHELL = [
@@ -8,6 +9,7 @@ const APP_SHELL = [
   './assets/icon-180.png',
   './assets/icon-192.png',
   './assets/icon-512.png',
+  './assets/ai-logo.png',
   './assets/dj-player.png',
   './js/config.js',
   './js/sync.js',

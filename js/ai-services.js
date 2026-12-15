@@ -1,3 +1,4 @@
+// @version v2026.12.16-d | @updated 2026-12-16 01:16+07 | Story intent + Zero-quota YouTube + Weather
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -257,6 +258,9 @@ function classifyInputIntent(userText) {
   }
   if (/(?:\s)(tôi|mình|em|anh|chị|ta)\s+(?:đang\s+)?(?:ở đâu|chỗ nào|địa điểm nào)(?=[\s.,?!;:]|$)|(?:\s)(vị trí|tọa độ|địa chỉ)\s+(hiện tại|của tôi|của mình)(?=[\s.,?!;:]|$)/i.test(pad)) {
     return 'location';
+  }
+  if (/(?:\s)(?:kể\s+(?:cho\s+\S+\s+)?(?:nghe\s+)?(?:một\s+|1\s+)?(?:câu\s+)?(?:chuyện|truyện)|chuyện\s+ma|truyện\s+ma)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    return 'story';
   }
   if (/(?:\s)(?:đóng\s+thời\s+tiết|tắt\s+thời\s+tiết|thoát\s+thời\s+tiết|ngừng\s+xem\s+thời\s+tiết|close\s+weather|stop\s+weather)(?=[\s.,?!;:]|$)/i.test(pad)) {
     return 'weather_stop';
@@ -803,8 +807,65 @@ async function researchAndLearnTopic(topicText) {
 function extractYouTubeVideoId(urlOrId) {
   const str = String(urlOrId || '').trim();
   if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
-  const m = str.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/);
+  const m = str.match(/(?:[?&]v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/);
   return m ? m[1] : null;
+}
+
+async function searchYouTubeViaPublicApi(cleanQuery) {
+  const endpoints = [
+    {
+      url: `https://pipedapi.kavin.rocks/search?q=${encodeURIComponent(cleanQuery)}&filter=music_videos`,
+      parse: (data) => {
+        const items = Array.isArray(data && data.items) ? data.items : [];
+        const first = items.find((it) => it && (it.url || it.id));
+        if (!first) return null;
+        const videoId = extractYouTubeVideoId(first.url || first.id);
+        if (!videoId) return null;
+        return {
+          ok: true,
+          videoId,
+          title: first.title || cleanQuery,
+          channel: first.uploaderName || 'YouTube',
+          thumb: first.thumbnail || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          url: `https://www.youtube.com/watch?v=${videoId}`
+        };
+      }
+    },
+    {
+      url: `https://invidious.fdn.fr/api/v1/search?q=${encodeURIComponent(cleanQuery)}&type=video`,
+      parse: (data) => {
+        const items = Array.isArray(data) ? data : [];
+        const first = items.find((it) => it && it.videoId);
+        if (!first) return null;
+        const videoId = extractYouTubeVideoId(first.videoId);
+        if (!videoId) return null;
+        return {
+          ok: true,
+          videoId,
+          title: first.title || cleanQuery,
+          channel: first.author || 'YouTube',
+          thumb: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+          url: `https://www.youtube.com/watch?v=${videoId}`
+        };
+      }
+    }
+  ];
+
+  for (const ep of endpoints) {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 3000) : null;
+    try {
+      const res = await fetch(ep.url, ctrl ? { signal: ctrl.signal } : undefined);
+      if (timer) clearTimeout(timer);
+      if (!res.ok) continue;
+      const data = await res.json();
+      const parsed = ep.parse(data);
+      if (parsed && parsed.ok) return parsed;
+    } catch (e) {
+      if (timer) clearTimeout(timer);
+    }
+  }
+  return null;
 }
 
 async function searchYouTubeMusic(userText) {
@@ -813,6 +874,7 @@ async function searchYouTubeMusic(userText) {
     .replace(/\s+(?:trên|qua|ở)\s+(?:youtube\s*music|youtube|ytb)$/i, '')
     .trim() || userText.trim();
 
+  // 1. Direct YouTube Data API v3 (0 Gemini quota)
   const ytKey = (state.youtubeApiKey || '').trim();
   if (ytKey) {
     try {
@@ -839,43 +901,86 @@ async function searchYouTubeMusic(userText) {
     } catch (e) {}
   }
 
-  // Fallback: Gemini + Google Search (when YouTube API Key is not provided)
-  if ((state.geminiApiKey || '').trim()) {
+  // 2. Public YouTube search fallback (0 Gemini quota)
+  const pubTrack = await searchYouTubeViaPublicApi(cleanQuery);
+  if (pubTrack && pubTrack.ok) return pubTrack;
+
+  // 3. Lightweight isolated Gemini + Google Search fallback (no chat history, low token budget)
+  const gemKey = (state.geminiApiKey || '').trim();
+  if (gemKey) {
+    const model = state.geminiModel || 'gemini-3.8-flash';
     const prompt =
-      `Tìm 1 video nhạc chính xác trên YouTube cho yêu cầu: "${cleanQuery}".\n` +
-      `Trả về DUY NHẤT JSON thuần (không markdown): {"url":"https://www.youtube.com/watch?v=VIDEO_ID","title":"Tên bài hát","channel":"Tên ca sĩ hoặc kênh"}`;
-    const gem = await callGeminiApi(prompt, { useSearchGrounding: true });
-    if (gem.text) {
-      try {
-        const match = gem.text.replace(/```json|```/gi, '').trim().match(/\{[\s\S]*\}/);
-        if (match) {
-          const parsed = JSON.parse(match[0]);
-          const videoId = extractYouTubeVideoId(parsed.url || parsed.videoId);
-          if (videoId) {
+      `Tìm 1 video nhạc chính xác trên YouTube cho: "${cleanQuery}". ` +
+      `Chỉ trả về JSON thuần: {"url":"https://www.youtube.com/watch?v=VIDEO_ID","title":"Tên bài","channel":"Nghệ sĩ"}`;
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gemKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          tools: [{ google_search: {} }],
+          generationConfig: { maxOutputTokens: 180, temperature: 0.1 }
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const cand = data.candidates && data.candidates[0];
+        const parts = cand && cand.content && cand.content.parts;
+        const text = parts ? parts.map((p) => p.text || '').join(' ').trim() : '';
+
+        // Check groundingMetadata chunks first for real YouTube URLs
+        const chunks = cand && cand.groundingMetadata && Array.isArray(cand.groundingMetadata.groundingChunks)
+          ? cand.groundingMetadata.groundingChunks
+          : [];
+        for (const ch of chunks) {
+          const uri = ch && ch.web && ch.web.uri;
+          const gId = extractYouTubeVideoId(uri);
+          if (gId) {
             return {
               ok: true,
-              videoId,
-              title: parsed.title || cleanQuery,
-              channel: parsed.channel || 'YouTube',
-              thumb: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-              url: `https://www.youtube.com/watch?v=${videoId}`
+              videoId: gId,
+              title: (ch.web && ch.web.title) || cleanQuery,
+              channel: 'YouTube',
+              thumb: `https://i.ytimg.com/vi/${gId}/hqdefault.jpg`,
+              url: `https://www.youtube.com/watch?v=${gId}`
             };
           }
         }
-      } catch (e) {}
-      const directId = extractYouTubeVideoId(gem.text);
-      if (directId) {
-        return {
-          ok: true,
-          videoId: directId,
-          title: cleanQuery,
-          channel: 'YouTube',
-          thumb: `https://i.ytimg.com/vi/${directId}/hqdefault.jpg`,
-          url: `https://www.youtube.com/watch?v=${directId}`
-        };
+
+        if (text) {
+          try {
+            const match = text.replace(/```json|```/gi, '').trim().match(/\{[\s\S]*\}/);
+            if (match) {
+              const parsed = JSON.parse(match[0]);
+              const videoId = extractYouTubeVideoId(parsed.url || parsed.videoId);
+              if (videoId) {
+                return {
+                  ok: true,
+                  videoId,
+                  title: parsed.title || cleanQuery,
+                  channel: parsed.channel || 'YouTube',
+                  thumb: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+                  url: `https://www.youtube.com/watch?v=${videoId}`
+                };
+              }
+            }
+          } catch (e) {}
+          const directId = extractYouTubeVideoId(text);
+          if (directId) {
+            return {
+              ok: true,
+              videoId: directId,
+              title: cleanQuery,
+              channel: 'YouTube',
+              thumb: `https://i.ytimg.com/vi/${directId}/hqdefault.jpg`,
+              url: `https://www.youtube.com/watch?v=${directId}`
+            };
+          }
+        }
       }
-    }
+    } catch (e) {}
   }
+
   return { ok: false, error: 'Chưa tìm thấy bài hát phù hợp. Bạn thử nói rõ tên bài hoặc thêm YouTube API Key trong Cài đặt nhé.' };
 }
 
@@ -929,6 +1034,24 @@ async function buildReply(userText, calledName, imageAttachment = null) {
       };
     }
     return { text: track.error, routeTag: 'YouTube Music', isError: true };
+  }
+
+  if (intent === 'story') {
+    const sfxPrompt = /ma|kinh\s*dị|rùng\s*rợn|ám\s*ảnh/i.test(lower)
+      ? 'eerie wind howling softly at night, distant creaking wooden door, subtle suspenseful horror ambience'
+      : (/mưa|buồn/i.test(lower)
+          ? 'gentle rain falling on window, soft distant thunder, calm night ambience'
+          : 'warm cozy fireplace crackling softly, gentle night crickets ambience');
+    if (hasKey) {
+      const storyPrompt = `Hãy kể một câu chuyện bằng tiếng Việt thật lôi cuốn, có nhịp ngắt và nhấn nhá tự nhiên (4-7 câu, không dùng ký tự markdown) theo yêu cầu: "${userText}"`;
+      const gemStory = await callGeminiApi(storyPrompt, { useSearchGrounding: false });
+      if (gemStory.text) {
+        return { text: gemStory.text, routeTag: 'Kể chuyện', expressive: true, sfxPrompt };
+      }
+    }
+    const s = STORIES[state.storyIndex++ % STORIES.length];
+    saveState();
+    return { text: s, routeTag: 'Kể chuyện', expressive: true, sfxPrompt };
   }
 
   if (intent === 'learn') {
