@@ -1,0 +1,31 @@
+{
+  "id": "./",
+  "name": "An - Trợ Lý Giọng Nói",
+  "short_name": "An AI",
+  "description": "Trợ lý giọng nói 3D thông minh, hỗ trợ đàm thoại tiếng Việt và đồng bộ đám mây.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#030712",
+  "theme_color": "#030712",
+  "icons": [
+    {
+      "src": "assets/icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
