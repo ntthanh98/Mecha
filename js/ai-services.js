@@ -56,11 +56,22 @@ async function fetchOpenWeatherByCoordsOrCity(geo) {
     const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?${query}&appid=${encodeURIComponent(key)}&units=metric&lang=vi`);
     if (!res.ok) return { error: `Lỗi OpenWeatherMap (${res.status})` };
     const data = await res.json();
+    const weatherItem = data.weather && data.weather[0] ? data.weather[0] : {};
+    const iconCode = weatherItem.icon || '02d';
     return {
       city: data.name || state.defaultCity || 'Khu vực của bạn',
       temp: data.main ? data.main.temp : null,
+      feelsLike: data.main && data.main.feels_like !== undefined ? data.main.feels_like : null,
+      tempMin: data.main && data.main.temp_min !== undefined ? data.main.temp_min : null,
+      tempMax: data.main && data.main.temp_max !== undefined ? data.main.temp_max : null,
       humidity: data.main ? data.main.humidity : null,
-      description: data.weather && data.weather[0] ? data.weather[0].description : ''
+      windKmh: data.wind && data.wind.speed !== undefined ? Math.round(data.wind.speed * 3.6) : null,
+      visibilityKm: data.visibility !== undefined ? Math.round((data.visibility / 1000) * 10) / 10 : null,
+      description: weatherItem.description || '',
+      weatherId: weatherItem.id || 800,
+      iconCode,
+      isDay: !String(iconCode).endsWith('n'),
+      source: geo ? 'gps' : 'city'
     };
   } catch (e) {
     return { error: 'Không kết nối được dịch vụ thời tiết.' };
@@ -104,6 +115,41 @@ async function getCurrentAddress() {
     }
   } catch (e) {}
   return { address: `tọa độ ${geo.lat.toFixed(4)}, ${geo.lon.toFixed(4)}`, geo };
+}
+
+let weatherWatchId = null;
+
+function stopWeatherLocationWatch() {
+  if (weatherWatchId !== null && typeof navigator !== 'undefined' && navigator.geolocation && typeof navigator.geolocation.clearWatch === 'function') {
+    try { navigator.geolocation.clearWatch(weatherWatchId); } catch (e) {}
+  }
+  weatherWatchId = null;
+}
+
+function startWeatherLocationWatch(onGeoUpdate) {
+  stopWeatherLocationWatch();
+  if (typeof navigator === 'undefined' || !navigator.geolocation || typeof navigator.geolocation.watchPosition !== 'function') {
+    return false;
+  }
+  try {
+    weatherWatchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const nextGeo = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+        const movedEnough = !currentGeo ||
+          Math.abs(currentGeo.lat - nextGeo.lat) > 0.004 ||
+          Math.abs(currentGeo.lon - nextGeo.lon) > 0.004;
+        currentGeo = nextGeo;
+        if (movedEnough && typeof onGeoUpdate === 'function') {
+          onGeoUpdate(nextGeo);
+        }
+      },
+      () => {},
+      { enableHighAccuracy: true, maximumAge: 30000, timeout: 8000 }
+    );
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 async function requestGeoAndWeather() {
@@ -198,11 +244,22 @@ function buildSystemPrompt(opts = {}) {
 function classifyInputIntent(userText) {
   const lower = userText.toLowerCase().trim();
   const pad = ` ${lower} `;
+  if (state.youtubeMusicEnabled !== false) {
+    if (/(?:\s)(?:dừng\s+nhạc|tắt\s+nhạc|ngừng\s+nhạc|ngừng\s+phát\s+nhạc|tắt\s+bài\s+hát|stop\s+music)(?=[\s.,?!;:]|$)/i.test(pad)) {
+      return 'music_stop';
+    }
+    if (/(?:\s)(?:mở\s+bài|phát\s+bài|phát\s+nhạc|nghe\s+bài|nghe\s+nhạc|bật\s+bài|bật\s+nhạc|mở\s+nhạc)(?=[\s.,?!;:]|$)/i.test(pad)) {
+      return 'music';
+    }
+  }
   if (/(?:\s)(?:hãy\s+|tự\s+|lên\s+mạng\s+|tìm\s+kiếm\s+(?:và|rồi)\s+|tìm\s+hiểu\s+(?:và|rồi)\s+|nghiên\s+cứu\s+(?:và|rồi)\s+)?(?:học\s+(?:về|cách|làm|nấu|pha|thuộc|thêm\s+về)|ghi\s+nhớ\s+kiến\s+thức)(?=[\s.,?!;:]|$)/i.test(pad)) {
     return 'learn';
   }
   if (/(?:\s)(tôi|mình|em|anh|chị|ta)\s+(?:đang\s+)?(?:ở đâu|chỗ nào|địa điểm nào)(?=[\s.,?!;:]|$)|(?:\s)(vị trí|tọa độ|địa chỉ)\s+(hiện tại|của tôi|của mình)(?=[\s.,?!;:]|$)/i.test(pad)) {
     return 'location';
+  }
+  if (/(?:\s)(?:đóng\s+thời\s+tiết|tắt\s+thời\s+tiết|thoát\s+thời\s+tiết|ngừng\s+xem\s+thời\s+tiết|close\s+weather|stop\s+weather)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    return 'weather_stop';
   }
   if (/(?:\s)(thời tiết|nhiệt độ|bao nhiêu độ|mấy độ|trời hôm nay|mưa không|nắng không|dự báo)(?=[\s.,?!;:]|$)/i.test(pad)) {
     return 'weather';
@@ -743,6 +800,85 @@ async function researchAndLearnTopic(topicText) {
   return { ok: true, title, spokenSummary };
 }
 
+function extractYouTubeVideoId(urlOrId) {
+  const str = String(urlOrId || '').trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
+  const m = str.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+async function searchYouTubeMusic(userText) {
+  const cleanQuery = (userText || '')
+    .replace(/^(?:cam|an)?\s*(?:ơi)?[,\s]*(?:hãy\s+)?(?:mở|phát|nghe|bật|tìm)\s+(?:giúp\s+|cho\s+)?(?:bài\s+hát|bài|nhạc)?\s*/i, '')
+    .replace(/\s+(?:trên|qua|ở)\s+(?:youtube\s*music|youtube|ytb)$/i, '')
+    .trim() || userText.trim();
+
+  const ytKey = (state.youtubeApiKey || '').trim();
+  if (ytKey) {
+    try {
+      const apiUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&maxResults=1&q=${encodeURIComponent(cleanQuery)}&key=${encodeURIComponent(ytKey)}`;
+      const res = await fetch(apiUrl);
+      if (res.ok) {
+        const data = await res.json();
+        const item = data.items && data.items[0];
+        const videoId = item && item.id && item.id.videoId;
+        if (videoId) {
+          const snip = item.snippet || {};
+          const thumb = (snip.thumbnails && (snip.thumbnails.high || snip.thumbnails.medium || snip.thumbnails.default) || {}).url
+            || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+          return {
+            ok: true,
+            videoId,
+            title: snip.title || cleanQuery,
+            channel: snip.channelTitle || 'YouTube',
+            thumb,
+            url: `https://www.youtube.com/watch?v=${videoId}`
+          };
+        }
+      }
+    } catch (e) {}
+  }
+
+  // Fallback: Gemini + Google Search (when YouTube API Key is not provided)
+  if ((state.geminiApiKey || '').trim()) {
+    const prompt =
+      `Tìm 1 video nhạc chính xác trên YouTube cho yêu cầu: "${cleanQuery}".\n` +
+      `Trả về DUY NHẤT JSON thuần (không markdown): {"url":"https://www.youtube.com/watch?v=VIDEO_ID","title":"Tên bài hát","channel":"Tên ca sĩ hoặc kênh"}`;
+    const gem = await callGeminiApi(prompt, { useSearchGrounding: true });
+    if (gem.text) {
+      try {
+        const match = gem.text.replace(/```json|```/gi, '').trim().match(/\{[\s\S]*\}/);
+        if (match) {
+          const parsed = JSON.parse(match[0]);
+          const videoId = extractYouTubeVideoId(parsed.url || parsed.videoId);
+          if (videoId) {
+            return {
+              ok: true,
+              videoId,
+              title: parsed.title || cleanQuery,
+              channel: parsed.channel || 'YouTube',
+              thumb: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+              url: `https://www.youtube.com/watch?v=${videoId}`
+            };
+          }
+        }
+      } catch (e) {}
+      const directId = extractYouTubeVideoId(gem.text);
+      if (directId) {
+        return {
+          ok: true,
+          videoId: directId,
+          title: cleanQuery,
+          channel: 'YouTube',
+          thumb: `https://i.ytimg.com/vi/${directId}/hqdefault.jpg`,
+          url: `https://www.youtube.com/watch?v=${directId}`
+        };
+      }
+    }
+  }
+  return { ok: false, error: 'Chưa tìm thấy bài hát phù hợp. Bạn thử nói rõ tên bài hoặc thêm YouTube API Key trong Cài đặt nhé.' };
+}
+
 async function buildReply(userText, calledName, imageAttachment = null) {
   const lower = userText.toLowerCase();
   const ai = state.aiName;
@@ -776,6 +912,25 @@ async function buildReply(userText, calledName, imageAttachment = null) {
     return { text: gemVision.error || 'An chưa phân tích được ảnh này, bạn thử lại nhé.', routeTag: 'Thị giác', isError: true };
   }
 
+  if (intent === 'music_stop') {
+    if (typeof stopYouTubeMusicMode === 'function') stopYouTubeMusicMode();
+    return { text: 'Đã tắt nhạc và quay lại giao diện chính rồi nhé.', routeTag: 'YouTube Music' };
+  }
+
+  if (intent === 'music') {
+    const track = await searchYouTubeMusic(userText);
+    if (track.ok) {
+      return {
+        text: `Đang mở bài ${track.title} trên YouTube.`,
+        musicTrack: track,
+        spokenAlready: true,
+        remainingMs: 0,
+        routeTag: 'YouTube Music'
+      };
+    }
+    return { text: track.error, routeTag: 'YouTube Music', isError: true };
+  }
+
   if (intent === 'learn') {
     const learned = await researchAndLearnTopic(userText);
     if (learned.ok) {
@@ -790,13 +945,21 @@ async function buildReply(userText, calledName, imageAttachment = null) {
     return { text: loc.error, routeTag: 'Định vị', isError: true };
   }
 
+  if (intent === 'weather_stop') {
+    if (typeof stopWeatherMode === 'function') stopWeatherMode();
+    return { text: 'Đã đóng giao diện thời tiết và tắt định vị rồi nhé.', routeTag: 'Thời tiết' };
+  }
+
   if (intent === 'weather') {
     const w = await requestGeoAndWeather();
     if (w && !w.error && w.temp !== null) {
-      return await maybeReadWithLive({
+      const replyObj = await maybeReadWithLive({
         text: `Hiện tại ở ${w.city} đang khoảng ${Math.round(w.temp)} độ C, trời ${w.description}, độ ẩm ${w.humidity} phần trăm.`,
         routeTag: 'Thời tiết'
       });
+      replyObj.weatherData = w;
+      replyObj.openWeatherStage = true;
+      return replyObj;
     }
     if (w && w.error) return { text: w.error, routeTag: 'Thời tiết', isError: true };
     if (!(state.weatherApiKey || '').trim()) {

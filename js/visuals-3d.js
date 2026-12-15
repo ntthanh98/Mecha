@@ -314,3 +314,185 @@ function initSciFiVisuals() {
   });
 }
 
+
+
+// --- Animated Weather Effects Canvas Engine ---
+let weatherFxRaf = null;
+
+function stopWeatherFx() {
+  if (weatherFxRaf) {
+    cancelAnimationFrame(weatherFxRaf);
+    weatherFxRaf = null;
+  }
+  const canvas = document.getElementById('weatherFxCanvas');
+  if (canvas && canvas.getContext) {
+    const ctx = canvas.getContext('2d');
+    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+}
+
+function getWeatherEffectKind(weatherId, isDay) {
+  const id = Number(weatherId) || 800;
+  if (id >= 200 && id < 300) return 'storm';
+  if (id >= 300 && id < 600) return 'rain';
+  if (id >= 600 && id < 700) return 'snow';
+  if (id >= 700 && id < 800) return 'fog';
+  if (id === 800) return isDay === false ? 'clear-night' : 'clear-day';
+  return 'clouds';
+}
+
+function startWeatherFx(weatherId, isDay) {
+  stopWeatherFx();
+  const canvas = document.getElementById('weatherFxCanvas');
+  if (!canvas || !canvas.getContext) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const kind = getWeatherEffectKind(weatherId, isDay);
+  const w = canvas.width || 440;
+  const h = canvas.height || 420;
+
+  const particles = [];
+  if (kind === 'rain' || kind === 'storm') {
+    const count = kind === 'storm' ? 72 : 48;
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        len: 10 + Math.random() * 14,
+        speed: (kind === 'storm' ? 8 : 5.5) + Math.random() * 4,
+        alpha: 0.25 + Math.random() * 0.45
+      });
+    }
+  } else if (kind === 'snow') {
+    for (let i = 0; i < 42; i++) {
+      particles.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: 1.5 + Math.random() * 2.5,
+        speed: 0.7 + Math.random() * 1.2,
+        drift: (Math.random() - 0.5) * 0.7,
+        alpha: 0.35 + Math.random() * 0.5
+      });
+    }
+  } else if (kind === 'clouds' || kind === 'fog') {
+    const count = kind === 'fog' ? 7 : 5;
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: Math.random() * w,
+        y: (kind === 'fog' ? 0.25 : 0.1) * h + Math.random() * h * 0.55,
+        r: 55 + Math.random() * 55,
+        speed: 0.18 + Math.random() * 0.28,
+        alpha: kind === 'fog' ? 0.11 : 0.08
+      });
+    }
+  } else if (kind === 'clear-night') {
+    for (let i = 0; i < 36; i++) {
+      particles.push({
+        x: Math.random() * w,
+        y: Math.random() * h * 0.75,
+        r: 0.8 + Math.random() * 1.6,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.02 + Math.random() * 0.03
+      });
+    }
+  } else {
+    for (let i = 0; i < 20; i++) {
+      particles.push({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        r: 1.2 + Math.random() * 2.2,
+        speed: 0.25 + Math.random() * 0.4,
+        alpha: 0.2 + Math.random() * 0.35
+      });
+    }
+  }
+
+  let flashAlpha = 0;
+  let tick = 0;
+
+  const render = () => {
+    tick += 1;
+    ctx.clearRect(0, 0, w, h);
+
+    if (kind === 'clear-day') {
+      const cx = w * 0.5;
+      const cy = h * 0.33;
+      const grad = ctx.createRadialGradient(cx, cy, 12, cx, cy, 150);
+      grad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+      grad.addColorStop(0.5, 'rgba(34, 211, 238, 0.09)');
+      grad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 150, 0, Math.PI * 2);
+      ctx.fill();
+
+      for (const p of particles) {
+        p.y -= p.speed;
+        if (p.y < -5) { p.y = h + 5; p.x = Math.random() * w; }
+        ctx.fillStyle = `rgba(165, 243, 252, ${p.alpha})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (kind === 'clear-night') {
+      for (const s of particles) {
+        s.phase += s.speed;
+        const a = 0.2 + 0.55 * (0.5 + 0.5 * Math.sin(s.phase));
+        ctx.fillStyle = `rgba(186, 230, 253, ${a})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (kind === 'clouds' || kind === 'fog') {
+      for (const c of particles) {
+        c.x += c.speed;
+        if (c.x - c.r > w) c.x = -c.r;
+        const g = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, c.r);
+        g.addColorStop(0, `rgba(148, 224, 255, ${c.alpha})`);
+        g.addColorStop(1, 'rgba(148, 224, 255, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (kind === 'snow') {
+      for (const f of particles) {
+        f.y += f.speed;
+        f.x += f.drift + Math.sin(tick * 0.02 + f.y * 0.02) * 0.3;
+        if (f.y > h + 6) { f.y = -6; f.x = Math.random() * w; }
+        ctx.fillStyle = `rgba(224, 242, 254, ${f.alpha})`;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      if (kind === 'storm') {
+        if (flashAlpha <= 0.01 && Math.random() < 0.012) flashAlpha = 0.32;
+        if (flashAlpha > 0.01) {
+          ctx.fillStyle = `rgba(207, 250, 254, ${flashAlpha})`;
+          ctx.fillRect(0, 0, w, h);
+          flashAlpha *= 0.84;
+        }
+      }
+      ctx.lineWidth = 1.25;
+      for (const d of particles) {
+        d.y += d.speed;
+        d.x -= d.speed * 0.18;
+        if (d.y > h + 16) {
+          d.y = -16;
+          d.x = Math.random() * (w + 60);
+        }
+        ctx.strokeStyle = `rgba(103, 232, 249, ${d.alpha})`;
+        ctx.beginPath();
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x - d.len * 0.18, d.y + d.len);
+        ctx.stroke();
+      }
+    }
+
+    weatherFxRaf = requestAnimationFrame(render);
+  };
+
+  weatherFxRaf = requestAnimationFrame(render);
+}

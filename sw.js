@@ -8,6 +8,7 @@ const APP_SHELL = [
   './assets/icon-180.png',
   './assets/icon-192.png',
   './assets/icon-512.png',
+  './assets/dj-player.png',
   './js/config.js',
   './js/sync.js',
   './js/visuals-3d.js',

@@ -9,6 +9,8 @@ const DEFAULT_STATE = {
   geminiApiKey: '',
   geminiModel: 'gemini-3.8-flash',
   liveReadLookup: true,
+  youtubeMusicEnabled: true,
+  youtubeApiKey: '',
   weatherApiKey: '',
   defaultCity: 'Hanoi',
   voiceURI: '',

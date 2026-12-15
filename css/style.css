@@ -104,3 +104,56 @@ body {
   transform: translateX(1.15rem);
   background: #ffffff;
 }
+
+@keyframes djSpinSlow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes djBeatPulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 14px rgba(34, 211, 238, 0.35)); }
+  50% { transform: scale(1.035); filter: drop-shadow(0 0 26px rgba(34, 211, 238, 0.65)); }
+}
+@keyframes eqDance {
+  0%, 100% { transform: scaleY(0.22); opacity: 0.55; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+.dj-ring-spin {
+  animation: djSpinSlow 14s linear infinite;
+  animation-play-state: paused;
+}
+.dj-avatar-pulse {
+  animation: djBeatPulse 1.15s ease-in-out infinite;
+  animation-play-state: paused;
+}
+.eq-bar {
+  transform-origin: bottom;
+  transform: scaleY(0.22);
+  animation: eqDance 0.85s ease-in-out infinite;
+  animation-play-state: paused;
+}
+#musicStage.is-playing .dj-ring-spin,
+#musicStage.is-playing .dj-avatar-pulse,
+#musicStage.is-playing .eq-bar {
+  animation-play-state: running;
+}
+
+.weather-stage-card {
+  background: linear-gradient(165deg, rgba(12, 27, 50, 0.86) 0%, rgba(5, 11, 24, 0.92) 100%);
+  border: 1px solid rgba(34, 211, 238, 0.32);
+  border-radius: 1.5rem;
+  padding: 1rem;
+  backdrop-filter: blur(16px);
+}
+.weather-metric-tile {
+  background: rgba(8, 18, 36, 0.72);
+  border: 1px solid rgba(34, 211, 238, 0.18);
+  border-radius: 0.9rem;
+  padding: 0.6rem 0.45rem;
+}
+@keyframes weatherFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-5px); }
+}
+.weather-hero-float {
+  animation: weatherFloat 3.6s ease-in-out infinite;
+}

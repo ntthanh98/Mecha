@@ -82,6 +82,119 @@
       <p id="interimTranscript" class="mt-1 text-[11px] text-cyan-300/80 min-h-4 italic max-w-md w-full text-center truncate px-2"></p>
     </div>
 
+    <!-- Dedicated Animated DJ Music Stage (replaces 3D globe when Music Mode is active) -->
+    <div id="musicStage" class="hidden w-full flex-1 min-h-0 flex flex-col items-center justify-center gap-3 px-1">
+      <div class="relative w-44 h-44 sm:w-52 sm:h-52 flex items-center justify-center shrink-0">
+        <div class="dj-ring-spin absolute inset-0 rounded-full border border-dashed border-cyan-400/40"></div>
+        <div class="dj-ring-spin absolute inset-2 rounded-full border border-cyan-300/25" style="animation-direction: reverse; animation-duration: 20s;"></div>
+        <img src="assets/dj-player.png" alt="DJ đang chơi nhạc" class="dj-avatar-pulse w-40 h-40 sm:w-48 sm:h-48 rounded-full object-cover border border-cyan-400/45 shadow-2xl" />
+      </div>
+
+      <div class="w-full max-w-md settings-card cyan-glow space-y-3">
+        <div class="flex items-start gap-3">
+          <img id="musicThumb" src="assets/dj-player.png" alt="Ảnh bìa" class="w-14 h-14 rounded-xl object-cover border border-cyan-400/35 shrink-0 bg-slate-900" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/30 text-[10px] font-semibold text-rose-300">
+                <i data-lucide="youtube" class="w-3 h-3"></i>
+                <span>YouTube Music</span>
+              </span>
+              <button id="btnMusicClose" type="button" title="Đóng trình phát nhạc" class="w-7 h-7 rounded-full bg-slate-900/80 border border-cyan-500/20 text-slate-300 hover:text-cyan-200 flex items-center justify-center transition">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <h4 id="musicTitle" class="mt-1 text-sm font-bold text-cyan-50 truncate">Đang tải bài hát...</h4>
+            <p id="musicChannel" class="text-[11px] text-cyan-300/75 truncate">YouTube</p>
+          </div>
+        </div>
+
+        <div id="musicEqualizer" class="h-7 flex items-end justify-between gap-1 px-1" aria-hidden="true">
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-400/80" style="animation-delay:0.0s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-300/80" style="animation-delay:0.12s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-400/80" style="animation-delay:0.25s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-teal-300/80" style="animation-delay:0.08s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-400/80" style="animation-delay:0.32s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-300/80" style="animation-delay:0.18s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-400/80" style="animation-delay:0.42s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-teal-300/80" style="animation-delay:0.15s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-400/80" style="animation-delay:0.28s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-300/80" style="animation-delay:0.05s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-400/80" style="animation-delay:0.36s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-teal-300/80" style="animation-delay:0.22s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-400/80" style="animation-delay:0.10s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-300/80" style="animation-delay:0.40s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-cyan-400/80" style="animation-delay:0.19s"></span>
+          <span class="eq-bar flex-1 h-full rounded-full bg-teal-300/80" style="animation-delay:0.31s"></span>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="btnMusicPlayPause" type="button" class="flex-1 py-2 px-3 rounded-xl bg-cyan-500/20 border border-cyan-400/45 text-cyan-100 text-xs font-semibold hover:bg-cyan-500/30 transition flex items-center justify-center gap-1.5">
+            <i data-lucide="pause" class="w-3.5 h-3.5"></i>
+            <span id="musicPlayPauseLabel">Tạm dừng</span>
+          </button>
+          <button id="btnMusicStop" type="button" class="py-2 px-3 rounded-xl bg-slate-900/90 border border-cyan-500/25 text-slate-200 text-xs font-semibold hover:bg-slate-800 transition flex items-center justify-center gap-1.5">
+            <i data-lucide="square" class="w-3.5 h-3.5"></i>
+            <span>Dừng</span>
+          </button>
+          <a id="btnMusicExternal" href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" class="py-2 px-3 rounded-xl bg-slate-900/90 border border-cyan-500/25 text-cyan-300 text-xs font-semibold hover:bg-cyan-950/60 transition flex items-center justify-center gap-1">
+            <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
+            <span>Mở ngoài</span>
+          </a>
+        </div>
+      </div>
+      <div id="ytPlayerHost" class="w-px h-px opacity-0 pointer-events-none overflow-hidden"></div>
+    </div>
+
+    <!-- Dedicated Animated Weather Stage (replaces 3D globe when Weather Mode is active) -->
+    <div id="weatherStage" class="hidden w-full flex-1 min-h-0 flex flex-col items-center justify-center px-1">
+      <div class="w-full max-w-md weather-stage-card cyan-glow relative overflow-hidden">
+        <canvas id="weatherFxCanvas" width="440" height="420" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+
+        <div class="relative z-10 flex flex-col items-center text-center gap-3">
+          <div class="w-full flex items-center justify-between gap-2">
+            <div id="weatherLocationBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/75 border border-cyan-400/30 text-[11px] font-medium text-cyan-100 max-w-[75%] truncate">
+              <i data-lucide="map-pin" class="w-3.5 h-3.5 text-cyan-300 shrink-0"></i>
+              <span id="weatherLocationText" class="truncate">Đang định vị...</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btnWeatherRefresh" type="button" title="Làm mới vị trí & thời tiết" class="w-7 h-7 rounded-full bg-slate-900/80 border border-cyan-500/25 text-cyan-200 hover:bg-cyan-500/20 flex items-center justify-center transition">
+                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              </button>
+              <button id="btnWeatherClose" type="button" title="Đóng thời tiết & tắt định vị" class="w-7 h-7 rounded-full bg-slate-900/80 border border-cyan-500/25 text-slate-300 hover:text-cyan-200 flex items-center justify-center transition">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="py-2 flex flex-col items-center gap-1.5">
+            <div id="weatherHeroIcon" class="weather-hero-float w-20 h-20 rounded-full bg-cyan-500/10 border border-cyan-300/30 flex items-center justify-center text-cyan-200 shadow-[0_0_28px_rgba(34,211,238,0.28)]">
+              <i data-lucide="cloud-sun" class="w-10 h-10"></i>
+            </div>
+            <div id="weatherTemp" class="text-5xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_14px_rgba(34,211,238,0.35)]">--°C</div>
+            <p id="weatherDescLine" class="text-xs font-medium text-cyan-200/90 capitalize">Đang tải thông tin thời tiết...</p>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 w-full">
+            <div class="weather-metric-tile">
+              <i data-lucide="droplets" class="w-4 h-4 text-cyan-300 mx-auto"></i>
+              <div class="text-[10px] text-slate-400 mt-1">Độ ẩm</div>
+              <div id="weatherHumidity" class="text-xs font-bold text-cyan-50 mt-0.5">--%</div>
+            </div>
+            <div class="weather-metric-tile">
+              <i data-lucide="wind" class="w-4 h-4 text-cyan-300 mx-auto"></i>
+              <div class="text-[10px] text-slate-400 mt-1">Gió</div>
+              <div id="weatherWind" class="text-xs font-bold text-cyan-50 mt-0.5">-- km/h</div>
+            </div>
+            <div class="weather-metric-tile">
+              <i data-lucide="eye" class="w-4 h-4 text-cyan-300 mx-auto"></i>
+              <div class="text-[10px] text-slate-400 mt-1">Tầm nhìn</div>
+              <div id="weatherVisibility" class="text-xs font-bold text-cyan-50 mt-0.5">-- km</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Sleek Sketch-Matched Bottom Pill Bar (Chevron handle + Input + Mic Toggle + Send) -->
     <section id="chatPanel" class="w-full shrink-0 flex flex-col rounded-3xl border border-cyan-500/20 bg-slate-950/65 backdrop-blur-md overflow-hidden transition-all duration-300 ease-out">
       <button id="btnToggleChatSize" type="button" title="Mở rộng / Thu gọn lịch sử trò chuyện" class="w-full pt-1.5 pb-0.5 flex items-center justify-center text-cyan-300/60 hover:text-cyan-200 transition shrink-0">
@@ -275,6 +388,17 @@
               </span>
             </label>
 
+            <label for="toggleYoutubeMusic" class="flex items-center justify-between gap-3 py-1.5 px-2.5 rounded-xl bg-slate-950/60 border border-cyan-500/15 cursor-pointer select-none">
+              <div class="min-w-0">
+                <div class="text-xs font-medium text-cyan-50">Phát nhạc YouTube (Giao diện DJ)</div>
+                <div class="text-[10px] text-slate-400 leading-snug">Bật: nói "mở bài..." sẽ bật trình phát DJ thay cho quả cầu 3D</div>
+              </div>
+              <span class="sci-switch">
+                <input id="toggleYoutubeMusic" type="checkbox" />
+                <span class="sci-switch-track"></span>
+              </span>
+            </label>
+
             <div>
               <label for="selectVoice" class="block text-[11px] font-medium text-slate-400 mb-1">Giọng trình duyệt (dự phòng khi tắt Live / chưa có ElevenLabs)</label>
               <select id="selectVoice" class="settings-input">
@@ -354,6 +478,19 @@
             <input id="inputDefaultCity" type="text" placeholder="Thành phố dự phòng (vd: Hanoi) nếu tắt GPS" class="settings-input" />
           </div>
 
+          <div class="settings-card space-y-2.5">
+            <div class="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+              <i data-lucide="youtube" class="w-3.5 h-3.5"></i>
+              <span>YouTube Data API v3 (Tìm nhạc siêu nhanh - Tùy chọn)</span>
+            </div>
+            <div class="relative">
+              <input id="inputYoutubeKey" type="password" autocomplete="off" placeholder="Dán YouTube API Key (để trống = dùng Google Search)" class="settings-input pr-9" />
+              <button type="button" data-toggle-secret="inputYoutubeKey" title="Hiện/ẩn key" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-cyan-300">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
           <p class="text-[11px] text-slate-400 text-center leading-snug px-2">
             Mọi API Key chỉ lưu cục bộ trên thiết bị này. Các dịch vụ tích hợp mới sau này sẽ được gom gọn vào mục này.
           </p>
@@ -418,11 +555,11 @@
     <span id="toastText"></span>
   </div>
 
-  <script defer src="js/config.js?v=20261215h"></script>
-  <script defer src="js/sync.js?v=20261215h"></script>
-  <script defer src="js/visuals-3d.js?v=20261215h"></script>
-  <script defer src="js/audio-speech.js?v=20261215h"></script>
-  <script defer src="js/ai-services.js?v=20261215h"></script>
-  <script defer src="js/app.js?v=20261215h"></script>
+  <script defer src="js/config.js?v=20261216b"></script>
+  <script defer src="js/sync.js?v=20261216b"></script>
+  <script defer src="js/visuals-3d.js?v=20261216b"></script>
+  <script defer src="js/audio-speech.js?v=20261216b"></script>
+  <script defer src="js/ai-services.js?v=20261216b"></script>
+  <script defer src="js/app.js?v=20261216b"></script>
 </body>
 </html>

@@ -80,6 +80,177 @@ function compressImageFile(file, maxDim = 1280, quality = 0.82) {
   });
 }
 
+let ytPlayer = null;
+let ytApiLoadingPromise = null;
+let isMusicPlaying = false;
+
+function loadYouTubeIframeApi() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (ytApiLoadingPromise) return ytApiLoadingPromise;
+  ytApiLoadingPromise = new Promise((resolve) => {
+    const prevReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prevReady === 'function') prevReady();
+      resolve();
+    };
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    document.head.appendChild(tag);
+  });
+  return ytApiLoadingPromise;
+}
+
+function setMusicPlayingUi(playing) {
+  isMusicPlaying = Boolean(playing);
+  const stage = document.getElementById('musicStage');
+  const btn = document.getElementById('btnMusicPlayPause');
+  if (stage) stage.classList.toggle('is-playing', isMusicPlaying);
+  if (btn) {
+    btn.innerHTML = isMusicPlaying
+      ? '<i data-lucide="pause" class="w-3.5 h-3.5"></i><span id="musicPlayPauseLabel">Tạm dừng</span>'
+      : '<i data-lucide="play" class="w-3.5 h-3.5"></i><span id="musicPlayPauseLabel">Phát tiếp</span>';
+    if (window.lucide) window.lucide.createIcons();
+  }
+}
+
+function stopYouTubeMusicMode() {
+  try {
+    if (ytPlayer && typeof ytPlayer.stopVideo === 'function') ytPlayer.stopVideo();
+  } catch (e) {}
+  setMusicPlayingUi(false);
+  const musicStage = document.getElementById('musicStage');
+  const orbStage = document.getElementById('orbStage');
+  if (musicStage) musicStage.classList.add('hidden');
+  if (orbStage) orbStage.classList.remove('hidden');
+  if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(300);
+}
+
+
+function getWeatherLucideName(weatherId, isDay) {
+  const id = Number(weatherId) || 800;
+  if (id >= 200 && id < 300) return 'cloud-lightning';
+  if (id >= 300 && id < 600) return 'cloud-rain';
+  if (id >= 600 && id < 700) return 'cloud-snow';
+  if (id >= 700 && id < 800) return 'cloud-fog';
+  if (id === 800) return isDay === false ? 'moon' : 'sun';
+  return isDay === false ? 'cloud-moon' : 'cloud-sun';
+}
+
+function renderWeatherStage(w) {
+  if (!w || w.error) return;
+  const locText = document.getElementById('weatherLocationText');
+  const tempEl = document.getElementById('weatherTemp');
+  const descEl = document.getElementById('weatherDescLine');
+  const humEl = document.getElementById('weatherHumidity');
+  const windEl = document.getElementById('weatherWind');
+  const visEl = document.getElementById('weatherVisibility');
+  const heroIcon = document.getElementById('weatherHeroIcon');
+
+  const sourceLabel = w.source === 'gps' ? 'Đang bật định vị' : 'Thành phố mặc định';
+  if (locText) locText.textContent = `${w.city || 'Khu vực của bạn'} • ${sourceLabel}`;
+  if (tempEl) tempEl.textContent = w.temp !== null && w.temp !== undefined ? `${Math.round(w.temp)}°C` : '--°C';
+
+  const parts = [];
+  if (w.description) parts.push(w.description);
+  if (w.feelsLike !== null && w.feelsLike !== undefined) parts.push(`Cảm giác ${Math.round(w.feelsLike)}°C`);
+  if (descEl) descEl.textContent = parts.join(' • ') || 'Thời tiết hiện tại';
+
+  if (humEl) humEl.textContent = w.humidity !== null && w.humidity !== undefined ? `${w.humidity}%` : '--%';
+  if (windEl) windEl.textContent = w.windKmh !== null && w.windKmh !== undefined ? `${w.windKmh} km/h` : '-- km/h';
+  if (visEl) visEl.textContent = w.visibilityKm !== null && w.visibilityKm !== undefined ? `${w.visibilityKm} km` : '-- km';
+
+  if (heroIcon) {
+    const iconName = getWeatherLucideName(w.weatherId, w.isDay);
+    heroIcon.innerHTML = `<i data-lucide="${iconName}" class="w-10 h-10"></i>`;
+    if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+  }
+  if (typeof startWeatherFx === 'function') {
+    startWeatherFx(w.weatherId, w.isDay);
+  }
+}
+
+function stopWeatherMode(skipOrbRestore = false) {
+  if (typeof stopWeatherLocationWatch === 'function') stopWeatherLocationWatch();
+  if (typeof stopWeatherFx === 'function') stopWeatherFx();
+  const weatherStage = document.getElementById('weatherStage');
+  const orbStage = document.getElementById('orbStage');
+  const musicStage = document.getElementById('musicStage');
+  if (weatherStage) weatherStage.classList.add('hidden');
+  if (!skipOrbRestore && orbStage && (!musicStage || musicStage.classList.contains('hidden'))) {
+    orbStage.classList.remove('hidden');
+  }
+}
+
+function openWeatherMode(initialWeather) {
+  const musicStage = document.getElementById('musicStage');
+  if (musicStage && !musicStage.classList.contains('hidden')) {
+    if (typeof stopYouTubeMusicMode === 'function') stopYouTubeMusicMode();
+  }
+  const orbStage = document.getElementById('orbStage');
+  const weatherStage = document.getElementById('weatherStage');
+  if (orbStage) orbStage.classList.add('hidden');
+  if (weatherStage) weatherStage.classList.remove('hidden');
+
+  if (initialWeather) renderWeatherStage(initialWeather);
+
+  if (typeof startWeatherLocationWatch === 'function') {
+    startWeatherLocationWatch(async (newGeo) => {
+      if (typeof fetchOpenWeatherByCoordsOrCity === 'function') {
+        const fresh = await fetchOpenWeatherByCoordsOrCity(newGeo);
+        if (fresh && !fresh.error) {
+          currentWeather = fresh;
+          renderWeatherStage(fresh);
+        }
+      }
+    });
+  }
+}
+
+async function openYouTubeMusicMode(track) {
+  if (!track || !track.videoId) return;
+  if (typeof stopAllSpeech === 'function') stopAllSpeech();
+  if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
+  if (typeof stopWeatherMode === 'function') stopWeatherMode(true);
+
+  const orbStage = document.getElementById('orbStage');
+  const musicStage = document.getElementById('musicStage');
+  const thumb = document.getElementById('musicThumb');
+  const title = document.getElementById('musicTitle');
+  const channel = document.getElementById('musicChannel');
+  const ext = document.getElementById('btnMusicExternal');
+
+  if (thumb) thumb.src = track.thumb || 'assets/dj-player.png';
+  if (title) title.textContent = track.title || 'Đang phát nhạc';
+  if (channel) channel.textContent = track.channel || 'YouTube';
+  if (ext) ext.href = track.url || `https://www.youtube.com/watch?v=${track.videoId}`;
+  if (orbStage) orbStage.classList.add('hidden');
+  if (musicStage) musicStage.classList.remove('hidden');
+  setMusicPlayingUi(true);
+
+  await loadYouTubeIframeApi();
+  if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+    ytPlayer.loadVideoById(track.videoId);
+  } else {
+    ytPlayer = new window.YT.Player('ytPlayerHost', {
+      height: '1',
+      width: '1',
+      videoId: track.videoId,
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0 },
+      events: {
+        onReady: (ev) => {
+          try { ev.target.playVideo(); } catch (e) {}
+        },
+        onStateChange: (ev) => {
+          if (!window.YT || !window.YT.PlayerState) return;
+          if (ev.data === window.YT.PlayerState.PLAYING) setMusicPlayingUi(true);
+          else if (ev.data === window.YT.PlayerState.PAUSED) setMusicPlayingUi(false);
+          else if (ev.data === window.YT.PlayerState.ENDED) setMusicPlayingUi(false);
+        }
+      }
+    });
+  }
+}
+
 async function handleSpokenInput(transcript) {
   const text = transcript.trim();
   if (!text || isProcessingReply) return;
@@ -130,7 +301,12 @@ async function handleSpokenInput(transcript) {
         if (!isAiSpeaking) setVisualMode(isMicActive ? 'listening' : 'idle');
       }, 3500);
     }
-    if (replyObj.spokenAlready) {
+    if (replyObj.openWeatherStage && replyObj.weatherData) {
+      openWeatherMode(replyObj.weatherData);
+    }
+    if (replyObj.musicTrack) {
+      await openYouTubeMusicMode(replyObj.musicTrack);
+    } else if (replyObj.spokenAlready) {
       lastAiSpokeText = reply;
       if (replyObj.remainingMs > 0) {
         const waitMs = Math.max(450, replyObj.remainingMs + 200);
@@ -366,6 +542,46 @@ document.addEventListener('DOMContentLoaded', () => {
   if (btnClearImg) {
     btnClearImg.addEventListener('click', clearPendingImage);
   }
+
+  const btnMusicPP = document.getElementById('btnMusicPlayPause');
+  const btnMusicStop = document.getElementById('btnMusicStop');
+  const btnMusicClose = document.getElementById('btnMusicClose');
+  if (btnMusicPP) {
+    btnMusicPP.addEventListener('click', () => {
+      if (!ytPlayer) return;
+      try {
+        if (isMusicPlaying) {
+          ytPlayer.pauseVideo();
+          setMusicPlayingUi(false);
+        } else {
+          ytPlayer.playVideo();
+          setMusicPlayingUi(true);
+        }
+      } catch (e) {}
+    });
+  }
+  if (btnMusicStop) btnMusicStop.addEventListener('click', stopYouTubeMusicMode);
+  if (btnMusicClose) btnMusicClose.addEventListener('click', stopYouTubeMusicMode);
+
+  const btnWeatherClose = document.getElementById('btnWeatherClose');
+  const btnWeatherRefresh = document.getElementById('btnWeatherRefresh');
+  if (btnWeatherClose) btnWeatherClose.addEventListener('click', () => stopWeatherMode());
+  if (btnWeatherRefresh) {
+    btnWeatherRefresh.addEventListener('click', async () => {
+      if (typeof requestGeoAndWeather === 'function') {
+        const w = await requestGeoAndWeather();
+        if (w && !w.error) {
+          renderWeatherStage(w);
+          showToast('Đã cập nhật vị trí & thời tiết mới nhất.');
+        } else if (w && w.error) {
+          showToast(w.error);
+        }
+      }
+    });
+  }
+  window.addEventListener('pagehide', () => {
+    if (typeof stopWeatherLocationWatch === 'function') stopWeatherLocationWatch();
+  });
 
   const sidebar = document.getElementById('memorySidebar');
   const backdrop = document.getElementById('memoryBackdrop');
@@ -655,6 +871,10 @@ document.addEventListener('DOMContentLoaded', () => {
     selGemModel.value = state.geminiModel || 'gemini-3.8-flash';
     const togLiveRead = document.getElementById('toggleLiveReadLookup');
     if (togLiveRead) togLiveRead.checked = state.liveReadLookup !== false;
+    const togYt = document.getElementById('toggleYoutubeMusic');
+    if (togYt) togYt.checked = state.youtubeMusicEnabled !== false;
+    const inpYtKey = document.getElementById('inputYoutubeKey');
+    if (inpYtKey) inpYtKey.value = state.youtubeApiKey || '';
     inpWeatherKey.value = state.weatherApiKey || '';
     inpDefCity.value = state.defaultCity || 'Hanoi';
     selVoice.value = state.voiceURI || '';
@@ -788,6 +1008,10 @@ document.addEventListener('DOMContentLoaded', () => {
     state.geminiModel = selGemModel.value;
     const togLiveReadSave = document.getElementById('toggleLiveReadLookup');
     if (togLiveReadSave) state.liveReadLookup = togLiveReadSave.checked;
+    const togYtSave = document.getElementById('toggleYoutubeMusic');
+    if (togYtSave) state.youtubeMusicEnabled = togYtSave.checked;
+    const inpYtKeySave = document.getElementById('inputYoutubeKey');
+    if (inpYtKeySave) state.youtubeApiKey = inpYtKeySave.value.trim();
     state.weatherApiKey = inpWeatherKey.value.trim();
     state.defaultCity = inpDefCity.value.trim() || 'Hanoi';
     state.voiceURI = selVoice.value;
