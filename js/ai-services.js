@@ -1,4 +1,4 @@
-// @version v2026.12.19-polish | @updated 2026-12-19 01:46+07
+// @version v2026.12.19-story-geo | @updated 2026-12-19 01:55+07
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -161,10 +161,36 @@ function startWeatherLocationWatch(onGeoUpdate) {
   }
 }
 
+async function resolveShortGeoLabel(geo) {
+  if (!geo) return null;
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&addressdetails=1&lat=${geo.lat}&lon=${geo.lon}&accept-language=vi`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const a = data.address || {};
+    const district = a.suburb || a.quarter || a.city_district || a.county || a.town || a.village || '';
+    const city = a.city || a.state || a.province || '';
+    const parts = [district, city].filter((v, i, arr) => v && arr.indexOf(v) === i);
+    return parts.join(', ') || null;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function requestGeoAndWeather() {
   const geo = await getBrowserCoords(true);
-  const w = await fetchOpenWeatherByCoordsOrCity(geo || currentGeo);
-  if (w && !w.error) currentWeather = w;
+  const targetGeo = geo || currentGeo;
+  const [w, geoLabel] = await Promise.all([
+    fetchOpenWeatherByCoordsOrCity(targetGeo),
+    targetGeo ? resolveShortGeoLabel(targetGeo) : Promise.resolve(null)
+  ]);
+  if (w && !w.error) {
+    if (geoLabel) {
+      w.city = geoLabel;
+      currentAddress = geoLabel;
+    }
+    currentWeather = w;
+  }
   return w;
 }
 
@@ -1126,27 +1152,32 @@ async function buildReply(userText, calledName, imageAttachment = null) {
   }
 
   if (intent === 'story') {
+    const isBedtime = /đi\s*ngủ|ru\s*ngủ|trước\s*khi\s*ngủ|dễ\s*ngủ|khó\s*ngủ/i.test(lower);
     const sfxPrompt = /ma|kinh\s*dị|rùng\s*rợn|ám\s*ảnh/i.test(lower)
       ? 'eerie wind howling softly at night, distant creaking wooden door, subtle suspenseful horror ambience'
-      : (/mưa|buồn/i.test(lower)
+      : (isBedtime || /mưa|buồn/i.test(lower)
           ? 'gentle rain falling on window, soft distant thunder, calm night ambience'
           : 'warm cozy fireplace crackling softly, gentle night crickets ambience');
-    const storyPrompt = `Hãy kể một câu chuyện bằng tiếng Việt thật lôi cuốn, có nhịp ngắt và nhấn nhá tự nhiên (4-7 câu, không dùng ký tự markdown) theo yêu cầu: "${userText}"`;
+    const sfxVolume = isBedtime ? 0.2 : 0.28;
+    const storyPrompt = isBedtime
+      ? `Hãy kể một câu chuyện ru ngủ dài và êm dịu bằng tiếng Việt (16-22 câu, chia 3 phần tự nhiên: mở đầu thư giãn, diễn biến bình yên, kết thúc nhẹ nhàng đưa người nghe vào giấc ngủ). Giọng văn chậm rãi, ấm áp, tuyệt đối không dùng ký tự markdown hay tiêu đề. Yêu cầu: "${userText}"`
+      : `Hãy kể một câu chuyện dài và lôi cuốn bằng tiếng Việt (12-18 câu, có mở đầu, cao trào, kết thúc giàu cảm xúc, nhịp ngắt tự nhiên khi đọc thành tiếng, không dùng ký tự markdown hay tiêu đề) theo yêu cầu: "${userText}"`;
+    const routeBase = isBedtime ? 'Chuyện ngủ' : 'Kể chuyện';
     if (hasGroqKey) {
-      const groqStory = await callGroqChat(storyPrompt, { skipHistory: true, temperature: 0.85, maxTokens: 900 });
+      const groqStory = await callGroqChat(storyPrompt, { skipHistory: true, temperature: isBedtime ? 0.78 : 0.85, maxTokens: 1800 });
       if (groqStory.text) {
-        return { text: groqStory.text, routeTag: 'Kể chuyện · Groq', expressive: true, voiceContext: 'story', sfxPrompt };
+        return { text: groqStory.text, routeTag: `${routeBase} · Groq`, expressive: true, voiceContext: 'story', sfxPrompt, sfxVolume };
       }
     }
     if (hasKey) {
       const gemStory = await callGeminiApi(storyPrompt, { useSearchGrounding: false });
       if (gemStory.text) {
-        return { text: gemStory.text, routeTag: 'Kể chuyện', expressive: true, voiceContext: 'story', sfxPrompt };
+        return { text: gemStory.text, routeTag: routeBase, expressive: true, voiceContext: 'story', sfxPrompt, sfxVolume };
       }
     }
     const s = STORIES[state.storyIndex++ % STORIES.length];
     saveState();
-    return { text: s, routeTag: 'Kể chuyện', expressive: true, voiceContext: 'story', sfxPrompt };
+    return { text: s, routeTag: routeBase, expressive: true, voiceContext: 'story', sfxPrompt, sfxVolume };
   }
 
   if (intent === 'learn') {

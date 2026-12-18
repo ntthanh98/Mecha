@@ -1,4 +1,4 @@
-// @version v2026.12.19-polish | @updated 2026-12-19 01:46+07
+// @version v2026.12.19-story-geo | @updated 2026-12-19 01:55+07
 // Lõi đồ họa 3D Three.js và sóng âm thanh
 
 function setVisualMode(mode, customText) {

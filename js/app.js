@@ -1,4 +1,4 @@
-// @version v2026.12.19-polish | @updated 2026-12-19 01:46+07
+// @version v2026.12.19-story-geo | @updated 2026-12-19 01:55+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -385,7 +385,7 @@ async function handleSpokenInput(transcript) {
         }, waitMs);
       }
     } else {
-      speakText(reply, { expressive: Boolean(replyObj.expressive), sfxPrompt: replyObj.sfxPrompt || null, voiceContext: replyObj.voiceContext || 'main' });
+      speakText(reply, { expressive: Boolean(replyObj.expressive), sfxPrompt: replyObj.sfxPrompt || null, sfxVolume: replyObj.sfxVolume, voiceContext: replyObj.voiceContext || 'main' });
     }
 
     // Background smart memory extraction (Groq first, Gemini fallback) every 5 user turns

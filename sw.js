@@ -1,6 +1,6 @@
-// @version v2026.12.19-polish | @updated 2026-12-19 01:46+07
+// @version v2026.12.19-story-geo | @updated 2026-12-19 01:55+07
 // Service Worker cho PWA An AI (tối ưu iPhone & Desktop: luôn ưu tiên bản mới nhất khi có mạng)
-const CACHE_NAME = 'an-ai-pwa-v20261219e';
+const CACHE_NAME = 'an-ai-pwa-v20261219f';
 const APP_SHELL = [
   './',
   './index.html',

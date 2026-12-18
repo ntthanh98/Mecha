@@ -1,4 +1,4 @@
-// @version v2026.12.19-polish | @updated 2026-12-19 01:46+07
+// @version v2026.12.19-story-geo | @updated 2026-12-19 01:55+07
 // Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
 
 ttsAudio.playsInline = true;
@@ -425,7 +425,7 @@ async function speakText(text, opts = {}) {
     pauseRecognitionForSpeech();
 
     if (opts.sfxPrompt) {
-      playElevenSoundEffect(opts.sfxPrompt, 0.28);
+      playElevenSoundEffect(opts.sfxPrompt, typeof opts.sfxVolume === 'number' ? opts.sfxVolume : 0.28);
     }
 
     const elevenKey = (state.elevenApiKey || '').trim();
@@ -502,7 +502,19 @@ async function speakText(text, opts = {}) {
           ttsAudio.onended = finishAudio;
           ttsAudio.onerror = finishAudio;
           clearTimeout(window._speakSafetyTimer);
-          window._speakSafetyTimer = setTimeout(finishAudio, Math.max(8000, clean.length * 120));
+          window._speakSafetyTimer = setTimeout(finishAudio, Math.max(12000, clean.length * 165));
+          try {
+            if (typeof navigator !== 'undefined' && 'mediaSession' in navigator && typeof MediaMetadata === 'function') {
+              navigator.mediaSession.metadata = new MediaMetadata({
+                title: opts.expressive ? 'Đang kể chuyện' : `${state.aiName} đang trả lời`,
+                artist: state.aiName || 'An AI',
+                album: 'Trợ lý giọng nói'
+              });
+              navigator.mediaSession.setActionHandler('play', () => { ttsAudio.play().catch(() => {}); });
+              navigator.mediaSession.setActionHandler('pause', () => { ttsAudio.pause(); });
+              navigator.mediaSession.setActionHandler('stop', () => { stopAllSpeech(); });
+            }
+          } catch (e) {}
           await ttsAudio.play();
           return;
         }
