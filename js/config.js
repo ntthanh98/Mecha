@@ -1,4 +1,4 @@
-// @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07
+// @version v2026.12.19-polish | @updated 2026-12-19 01:46+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';

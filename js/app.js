@@ -1,4 +1,4 @@
-// @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07
+// @version v2026.12.19-polish | @updated 2026-12-19 01:46+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -230,9 +230,9 @@ async function openYouTubeMusicMode(track) {
   const channel = document.getElementById('musicChannel');
   const ext = document.getElementById('btnMusicExternal');
 
-  const coverSrc = track.thumb || 'assets/ai-logo.png';
+  const coverSrc = track.thumb || 'assets/dj-player.png';
   if (thumb) thumb.src = coverSrc;
-  if (discArt) discArt.src = coverSrc;
+  if (discArt) discArt.src = 'assets/dj-player.png';
   if (title) title.textContent = track.title || 'Đang phát nhạc';
   if (channel) channel.textContent = track.channel || 'YouTube';
   if (ext) ext.href = track.url || `https://www.youtube.com/watch?v=${track.videoId}`;
@@ -368,7 +368,8 @@ async function handleSpokenInput(transcript) {
       }, 3500);
     }
     if (replyObj.openWeatherStage && replyObj.weatherData) {
-      openWeatherMode(replyObj.weatherData);
+      const ws = document.getElementById('weatherStage');
+      if (!ws || ws.classList.contains('hidden')) openWeatherMode(replyObj.weatherData);
     }
     if (replyObj.musicTrack) {
       await openYouTubeMusicMode(replyObj.musicTrack);

@@ -1,4 +1,4 @@
-/* @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07 */
+/* @version v2026.12.19-polish | @updated 2026-12-19 01:46+07 */
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background: radial-gradient(circle at 50% 35%, #091E2C 0%, #030712 72%);
@@ -196,8 +196,9 @@ body {
 }
 
 .intro-logo-mask {
-  -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 60%, rgba(0,0,0,0) 98%);
-  mask-image: radial-gradient(circle, rgba(0,0,0,1) 60%, rgba(0,0,0,0) 98%);
+  mix-blend-mode: screen;
+  -webkit-mask-image: radial-gradient(circle, rgba(0,0,0,1) 52%, rgba(0,0,0,0) 92%);
+  mask-image: radial-gradient(circle, rgba(0,0,0,1) 52%, rgba(0,0,0,0) 92%);
 }
 @keyframes introLogoEnter {
   0% { opacity: 0; transform: scale(0.82) rotate(-18deg); }
@@ -267,4 +268,7 @@ body {
 #musicStage.is-playing .music-halo-pulse,
 #musicStage.is-playing .music-orbital-ring {
   animation-play-state: running;
+}
+.dj-blend-seamless {
+  mix-blend-mode: screen;
 }

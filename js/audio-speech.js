@@ -1,4 +1,4 @@
-// @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07
+// @version v2026.12.19-polish | @updated 2026-12-19 01:46+07
 // Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
 
 ttsAudio.playsInline = true;

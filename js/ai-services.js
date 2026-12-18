@@ -1,4 +1,4 @@
-// @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07
+// @version v2026.12.19-polish | @updated 2026-12-19 01:46+07
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -81,24 +81,32 @@ async function fetchOpenWeatherByCoordsOrCity(geo) {
 
 let currentAddress = null;
 
-async function getBrowserCoords() {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) return null;
-  const geo = await new Promise((resolve) => {
+async function getBrowserCoords(forceFresh = false) {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return currentGeo;
+  const tryPos = (highAcc, timeoutMs, maxAgeMs) => new Promise((resolve) => {
     navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      (pos) => resolve({
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+        accuracy: pos.coords.accuracy || null
+      }),
       () => resolve(null),
-      { timeout: 3000, maximumAge: 300000, enableHighAccuracy: true }
+      { timeout: timeoutMs, maximumAge: maxAgeMs, enableHighAccuracy: highAcc }
     );
   });
+  let geo = await tryPos(true, 9000, forceFresh ? 0 : 15000);
+  if (!geo) {
+    geo = await tryPos(false, 5000, 60000);
+  }
   if (geo) currentGeo = geo;
-  return currentGeo;
+  return forceFresh ? (geo || currentGeo) : currentGeo;
 }
 
 async function getCurrentAddress() {
-  const geo = await getBrowserCoords();
+  const geo = await getBrowserCoords(true);
   if (!geo) return { error: 'Bạn chưa bật hoặc chưa cấp quyền vị trí (GPS) cho trình duyệt nên mình chưa xác định được nơi bạn đang đứng.' };
   try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${geo.lat}&lon=${geo.lon}&accept-language=vi`);
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&lat=${geo.lat}&lon=${geo.lon}&accept-language=vi`);
     if (res.ok) {
       const data = await res.json();
       const a = data.address || {};
@@ -154,8 +162,8 @@ function startWeatherLocationWatch(onGeoUpdate) {
 }
 
 async function requestGeoAndWeather() {
-  await getBrowserCoords();
-  const w = await fetchOpenWeatherByCoordsOrCity(currentGeo);
+  const geo = await getBrowserCoords(true);
+  const w = await fetchOpenWeatherByCoordsOrCity(geo || currentGeo);
   if (w && !w.error) currentWeather = w;
   return w;
 }
@@ -1163,6 +1171,7 @@ async function buildReply(userText, calledName, imageAttachment = null) {
   if (intent === 'weather') {
     const w = await requestGeoAndWeather();
     if (w && !w.error && w.temp !== null) {
+      if (typeof openWeatherMode === 'function') openWeatherMode(w);
       const replyObj = await maybeReadWithLive({
         text: `Hiện tại ở ${w.city} đang khoảng ${Math.round(w.temp)} độ C, trời ${w.description}, độ ẩm ${w.humidity} phần trăm.`,
         routeTag: 'Thời tiết'

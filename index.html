@@ -1,4 +1,4 @@
-<!-- @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07 -->
+<!-- @version v2026.12.19-polish | @updated 2026-12-19 01:46+07 -->
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -9,21 +9,21 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="An AI" />
   <meta name="theme-color" content="#030712" />
-  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261219d" />
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261219d" />
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261219d" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261219d" />
+  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261219e" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261219e" />
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261219e" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261219e" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=20261219d" />
+  <link rel="stylesheet" href="css/style.css?v=20261219e" />
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none">
 
   <!-- Apple-Style Centered Boot Intro -->
-  <div id="appleBootIntro" class="fixed inset-0 z-[70] bg-[#030712] flex flex-col items-center justify-center gap-4 select-none transition-opacity duration-500 cursor-pointer">
+  <div id="appleBootIntro" class="fixed inset-0 z-[70] bg-[#060a13] flex flex-col items-center justify-center gap-4 select-none transition-opacity duration-500 cursor-pointer">
     <div class="relative w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center">
       <div class="intro-aura absolute inset-0 rounded-full bg-cyan-400/20 blur-2xl"></div>
       <img src="assets/ai-logo.png" alt="Logo AI" class="intro-logo-anim intro-logo-mask w-32 h-32 sm:w-36 sm:h-36 object-contain relative z-10" />
@@ -101,18 +101,15 @@
 
     <!-- Dedicated Futuristic Music Stage (replaces 3D globe when Music Mode is active) -->
     <div id="musicStage" class="hidden w-full flex-1 min-h-0 flex flex-col items-center justify-center gap-4 px-1">
-      <!-- Sleek Rotating Plasma Disc Stage (no cartoon box) -->
-      <div class="relative w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center shrink-0">
+      <!-- Animated DJ Stage (blended seamlessly with mix-blend-screen, zero box edge) -->
+      <div class="relative w-64 h-52 sm:w-72 sm:h-60 flex items-center justify-center shrink-0">
         <div class="music-halo-pulse absolute inset-0 rounded-full pointer-events-none"></div>
-        <div class="dj-ring-spin absolute inset-1 rounded-full border border-dashed border-cyan-400/35 pointer-events-none"></div>
-        <div class="music-orbital-ring absolute inset-4 rounded-full border border-cyan-300/20 pointer-events-none"></div>
-        <div class="music-vinyl-disc relative w-40 h-40 sm:w-44 sm:h-44 rounded-full flex items-center justify-center overflow-hidden border border-cyan-300/45 shadow-[0_0_40px_rgba(34,211,238,0.28)]">
-          <img id="musicDiscArt" src="assets/ai-logo.png" alt="Đĩa nhạc" class="w-full h-full object-cover select-none pointer-events-none" />
-          <div class="music-vinyl-grooves absolute inset-0 rounded-full pointer-events-none"></div>
-          <div class="relative z-10 w-8 h-8 rounded-full bg-slate-950/90 border border-cyan-300/70 shadow-[0_0_16px_rgba(34,211,238,0.75)] flex items-center justify-center">
-            <span class="w-2.5 h-2.5 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.9)]"></span>
-          </div>
-        </div>
+        <div class="dj-speaker-pulse absolute left-4 top-5 w-14 h-14 rounded-full border border-cyan-400/35 shadow-[0_0_20px_rgba(34,211,238,0.25)] pointer-events-none"></div>
+        <div class="dj-speaker-pulse absolute right-4 top-5 w-14 h-14 rounded-full border border-cyan-400/35 shadow-[0_0_20px_rgba(34,211,238,0.25)] pointer-events-none" style="animation-delay:0.25s"></div>
+        <div class="dj-ring-spin absolute inset-2 rounded-full border border-dashed border-cyan-400/25 pointer-events-none"></div>
+        <img id="musicDiscArt" src="assets/dj-player.png" alt="DJ đang chơi nhạc" class="dj-avatar-groove dj-mask dj-blend-seamless w-60 h-52 sm:w-68 sm:h-60 object-contain select-none pointer-events-none" />
+        <div class="dj-turntable-spin absolute bottom-7 left-12 sm:left-14 w-10 h-10 rounded-full border border-dashed border-cyan-300/60 pointer-events-none"></div>
+        <div class="dj-turntable-spin absolute bottom-7 right-12 sm:right-14 w-10 h-10 rounded-full border border-dashed border-cyan-300/60 pointer-events-none" style="animation-direction: reverse;"></div>
       </div>
 
       <!-- Glassmorphic Music Card -->
@@ -649,11 +646,11 @@
     <span id="toastText"></span>
   </div>
 
-  <script defer src="js/config.js?v=20261219d"></script>
-  <script defer src="js/sync.js?v=20261219d"></script>
-  <script defer src="js/visuals-3d.js?v=20261219d"></script>
-  <script defer src="js/audio-speech.js?v=20261219d"></script>
-  <script defer src="js/ai-services.js?v=20261219d"></script>
-  <script defer src="js/app.js?v=20261219d"></script>
+  <script defer src="js/config.js?v=20261219e"></script>
+  <script defer src="js/sync.js?v=20261219e"></script>
+  <script defer src="js/visuals-3d.js?v=20261219e"></script>
+  <script defer src="js/audio-speech.js?v=20261219e"></script>
+  <script defer src="js/ai-services.js?v=20261219e"></script>
+  <script defer src="js/app.js?v=20261219e"></script>
 </body>
 </html>
