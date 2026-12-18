@@ -1,4 +1,4 @@
-/* @version v2026.12.19-groq | @updated 2026-12-19 00:08+07 */
+/* @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07 */
 body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background: radial-gradient(circle at 50% 35%, #091E2C 0%, #030712 72%);
@@ -225,4 +225,46 @@ body {
 #appleBootIntro.is-leaving {
   opacity: 0;
   pointer-events: none;
+}
+
+/* Futuristic Hidden Audio Engine & Spinning Vinyl Disc */
+.yt-hidden-engine {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 200px;
+  height: 200px;
+  opacity: 0.001;
+  pointer-events: none;
+  z-index: -10;
+  clip-path: inset(100%);
+  overflow: hidden;
+}
+.music-vinyl-disc {
+  animation: djSpinSlow 10s linear infinite;
+  animation-play-state: paused;
+  background: radial-gradient(circle, rgba(6, 18, 36, 0.96) 30%, rgba(2, 6, 23, 0.98) 100%);
+}
+.music-vinyl-grooves {
+  background: repeating-radial-gradient(
+    circle at center,
+    rgba(255, 255, 255, 0) 0px,
+    rgba(255, 255, 255, 0) 5px,
+    rgba(34, 211, 238, 0.08) 6px,
+    rgba(255, 255, 255, 0) 7px
+  );
+}
+.music-halo-pulse {
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.22) 0%, rgba(14, 165, 233, 0.08) 42%, rgba(0, 0, 0, 0) 70%);
+  animation: djSpeakerPulse 1.8s ease-in-out infinite;
+  animation-play-state: paused;
+}
+.music-orbital-ring {
+  animation: djSpinSlow 18s linear infinite reverse;
+  animation-play-state: paused;
+}
+#musicStage.is-playing .music-vinyl-disc,
+#musicStage.is-playing .music-halo-pulse,
+#musicStage.is-playing .music-orbital-ring {
+  animation-play-state: running;
 }

@@ -1,4 +1,4 @@
-// @version v2026.12.19-groq | @updated 2026-12-19 00:08+07
+// @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -225,11 +225,14 @@ async function openYouTubeMusicMode(track) {
   const orbStage = document.getElementById('orbStage');
   const musicStage = document.getElementById('musicStage');
   const thumb = document.getElementById('musicThumb');
+  const discArt = document.getElementById('musicDiscArt');
   const title = document.getElementById('musicTitle');
   const channel = document.getElementById('musicChannel');
   const ext = document.getElementById('btnMusicExternal');
 
-  if (thumb) thumb.src = track.thumb || 'assets/dj-player.png';
+  const coverSrc = track.thumb || 'assets/ai-logo.png';
+  if (thumb) thumb.src = coverSrc;
+  if (discArt) discArt.src = coverSrc;
   if (title) title.textContent = track.title || 'Đang phát nhạc';
   if (channel) channel.textContent = track.channel || 'YouTube';
   if (ext) ext.href = track.url || `https://www.youtube.com/watch?v=${track.videoId}`;
@@ -247,7 +250,7 @@ async function openYouTubeMusicMode(track) {
           const st = ytPlayer.getPlayerState();
           if (st !== 1 && st !== 3) {
             setMusicPlayingUi(false, true);
-            if (typeof showToast === 'function') showToast('Trình duyệt chặn tự phát — chạm "Chạm để phát nhạc" để bật tiếng.');
+            if (typeof showToast === 'function') showToast('Trình duyệt chặn tự phát — chạm nút phát để nghe ngay.');
           }
         }
       } catch (e) {}
@@ -261,13 +264,30 @@ async function openYouTubeMusicMode(track) {
       ytPlayer.loadVideoById(track.videoId);
       if (typeof ytPlayer.playVideo === 'function') ytPlayer.playVideo();
     } catch (e) {}
+    setTimeout(() => {
+      try {
+        if (ytPlayer && typeof ytPlayer.getPlayerState === 'function') {
+          const st = ytPlayer.getPlayerState();
+          if (st !== 1 && st !== 3 && typeof ytPlayer.mute === 'function') {
+            ytPlayer.mute();
+            if (typeof ytPlayer.playVideo === 'function') ytPlayer.playVideo();
+            setTimeout(() => {
+              try {
+                if (typeof ytPlayer.unMute === 'function') ytPlayer.unMute();
+                if (typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(100);
+              } catch (e) {}
+            }, 300);
+          }
+        }
+      } catch (e) {}
+    }, 650);
     armAutoplayCheck();
   } else {
     ytPlayer = new window.YT.Player('ytPlayerHost', {
-      height: '90',
-      width: '160',
+      height: '200',
+      width: '200',
       videoId: track.videoId,
-      playerVars: { autoplay: 1, playsinline: 1, rel: 0, controls: 1 },
+      playerVars: { autoplay: 1, playsinline: 1, rel: 0, controls: 0, fs: 0, modestbranding: 1, origin: window.location.origin },
       events: {
         onReady: (ev) => {
           try {
@@ -364,7 +384,7 @@ async function handleSpokenInput(transcript) {
         }, waitMs);
       }
     } else {
-      speakText(reply, { expressive: Boolean(replyObj.expressive), sfxPrompt: replyObj.sfxPrompt || null });
+      speakText(reply, { expressive: Boolean(replyObj.expressive), sfxPrompt: replyObj.sfxPrompt || null, voiceContext: replyObj.voiceContext || 'main' });
     }
 
     // Background smart memory extraction (Groq first, Gemini fallback) every 5 user turns
@@ -903,6 +923,14 @@ document.addEventListener('DOMContentLoaded', () => {
     state.elevenApiKey = inpElevenKey.value.trim();
     state.elevenVoiceId = inpElevenVoice.value.trim() || 'EXAVITQu4vr4xnSDxMaL';
     state.elevenModel = selElevenModel.value;
+    const togAutoSave = document.getElementById('toggleElevenAutoVoice');
+    if (togAutoSave) state.elevenAutoSwitchVoice = togAutoSave.checked;
+    const selMainSave = document.getElementById('selectElevenVoiceMain');
+    if (selMainSave && selMainSave.value) state.elevenVoiceId = selMainSave.value;
+    const selStorySave = document.getElementById('selectElevenVoiceStory');
+    if (selStorySave) state.elevenVoiceStoryId = selStorySave.value;
+    const selComfortSave = document.getElementById('selectElevenVoiceComfort');
+    if (selComfortSave) state.elevenVoiceComfortId = selComfortSave.value;
     state.supabaseUrl = inpSupaUrl.value.trim();
     state.supabaseKey = inpSupaKey.value.trim();
     state.syncId = inpSyncId.value.trim();
@@ -957,7 +985,10 @@ document.addEventListener('DOMContentLoaded', () => {
     rngPitch.value = state.voicePitch;
     inpElevenKey.value = state.elevenApiKey || '';
     inpElevenVoice.value = state.elevenVoiceId || 'EXAVITQu4vr4xnSDxMaL';
-    selElevenModel.value = state.elevenModel || 'eleven_multilingual_v2';
+    const togAutoVoice = document.getElementById('toggleElevenAutoVoice');
+    if (togAutoVoice) togAutoVoice.checked = state.elevenAutoSwitchVoice !== false;
+    if (typeof populateElevenVoiceDropdowns === 'function') populateElevenVoiceDropdowns();
+    selElevenModel.value = state.elevenModel || 'eleven_flash_v2_5';
     inpSupaUrl.value = state.supabaseUrl || '';
     inpSupaKey.value = state.supabaseKey || '';
     inpSyncId.value = state.syncId || '';
@@ -995,6 +1026,9 @@ document.addEventListener('DOMContentLoaded', () => {
       elevenApiKey: inpElevenKey.value.trim(),
       elevenVoiceId: inpElevenVoice.value.trim() || 'EXAVITQu4vr4xnSDxMaL',
       elevenModel: selElevenModel.value,
+      elevenAutoSwitchVoice: (document.getElementById('toggleElevenAutoVoice') ? document.getElementById('toggleElevenAutoVoice').checked : state.elevenAutoSwitchVoice !== false),
+      elevenVoiceStoryId: (document.getElementById('selectElevenVoiceStory') ? document.getElementById('selectElevenVoiceStory').value : (state.elevenVoiceStoryId || '')),
+      elevenVoiceComfortId: (document.getElementById('selectElevenVoiceComfort') ? document.getElementById('selectElevenVoiceComfort').value : (state.elevenVoiceComfortId || '')),
       supabaseUrl: inpSupaUrl.value.trim(),
       supabaseKey: inpSupaKey.value.trim(),
       syncId: inpSyncId.value.trim(),
@@ -1050,7 +1084,10 @@ document.addEventListener('DOMContentLoaded', () => {
         voicePitch: Number(parsed.voicePitch) || 1.03,
         elevenApiKey: parsed.elevenApiKey || '',
         elevenVoiceId: parsed.elevenVoiceId || 'EXAVITQu4vr4xnSDxMaL',
-        elevenModel: parsed.elevenModel || 'eleven_multilingual_v2',
+        elevenModel: parsed.elevenModel || 'eleven_flash_v2_5',
+        elevenAutoSwitchVoice: parsed.elevenAutoSwitchVoice !== undefined ? Boolean(parsed.elevenAutoSwitchVoice) : state.elevenAutoSwitchVoice !== false,
+        elevenVoiceStoryId: parsed.elevenVoiceStoryId !== undefined ? String(parsed.elevenVoiceStoryId).trim() : (state.elevenVoiceStoryId || ''),
+        elevenVoiceComfortId: parsed.elevenVoiceComfortId !== undefined ? String(parsed.elevenVoiceComfortId).trim() : (state.elevenVoiceComfortId || ''),
         supabaseUrl: parsed.supabaseUrl !== undefined ? parsed.supabaseUrl : (state.supabaseUrl || ''),
         supabaseKey: parsed.supabaseKey !== undefined ? parsed.supabaseKey : (state.supabaseKey || ''),
         syncId: parsed.syncId !== undefined ? parsed.syncId : (state.syncId || ''),
@@ -1078,6 +1115,9 @@ document.addEventListener('DOMContentLoaded', () => {
       inpElevenKey.value = state.elevenApiKey;
       inpElevenVoice.value = state.elevenVoiceId;
       selElevenModel.value = state.elevenModel;
+      const togAutoImp = document.getElementById('toggleElevenAutoVoice');
+      if (togAutoImp) togAutoImp.checked = state.elevenAutoSwitchVoice !== false;
+      if (typeof populateElevenVoiceDropdowns === 'function') populateElevenVoiceDropdowns();
       inpSupaUrl.value = state.supabaseUrl || '';
       inpSupaKey.value = state.supabaseKey || '';
       inpSyncId.value = state.syncId || '';
@@ -1120,6 +1160,37 @@ document.addEventListener('DOMContentLoaded', () => {
     renderMessages();
     modal.classList.add('hidden');
     showToast('Đã lưu cài đặt.');
+  });
+
+  const btnLoadVoices = document.getElementById('btnLoadElevenVoices');
+  if (btnLoadVoices) {
+    btnLoadVoices.addEventListener('click', () => {
+      if (typeof fetchElevenLabsVoices === 'function') {
+        fetchElevenLabsVoices(inpElevenKey.value.trim());
+      }
+    });
+  }
+  const selMainVoice = document.getElementById('selectElevenVoiceMain');
+  if (selMainVoice) {
+    selMainVoice.addEventListener('change', () => {
+      if (selMainVoice.value) inpElevenVoice.value = selMainVoice.value;
+    });
+  }
+  const bindPreview = (btnId, getId) => {
+    const b = document.getElementById(btnId);
+    if (!b) return;
+    b.addEventListener('click', () => {
+      if (typeof previewElevenVoice === 'function') previewElevenVoice(getId());
+    });
+  };
+  bindPreview('btnPreviewVoiceMain', () => (selMainVoice && selMainVoice.value) || inpElevenVoice.value.trim());
+  bindPreview('btnPreviewVoiceStory', () => {
+    const sEl = document.getElementById('selectElevenVoiceStory');
+    return (sEl && sEl.value) || inpElevenVoice.value.trim();
+  });
+  bindPreview('btnPreviewVoiceComfort', () => {
+    const cEl = document.getElementById('selectElevenVoiceComfort');
+    return (cEl && cEl.value) || inpElevenVoice.value.trim();
   });
 
   let resetArmed = false;

@@ -1,4 +1,4 @@
-// @version v2026.12.19-groq | @updated 2026-12-19 00:08+07
+// @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';
@@ -21,7 +21,11 @@ const DEFAULT_STATE = {
   voicePitch: 1.03,
   elevenApiKey: '',
   elevenVoiceId: 'EXAVITQu4vr4xnSDxMaL',
-  elevenModel: 'eleven_multilingual_v2',
+  elevenModel: 'eleven_flash_v2_5',
+  elevenAutoSwitchVoice: true,
+  elevenVoiceStoryId: '',
+  elevenVoiceComfortId: '',
+  elevenVoicesCache: [],
   supabaseUrl: '',
   supabaseKey: '',
   syncId: '',
@@ -95,7 +99,13 @@ let animFrameId = null;
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+    if (raw) {
+      const merged = { ...DEFAULT_STATE, ...JSON.parse(raw) };
+      if (!merged.elevenModel || merged.elevenModel === 'eleven_multilingual_v2') {
+        merged.elevenModel = 'eleven_flash_v2_5';
+      }
+      return merged;
+    }
   } catch (e) {}
   return { ...DEFAULT_STATE };
 }

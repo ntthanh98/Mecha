@@ -1,4 +1,4 @@
-// @version v2026.12.19-groq | @updated 2026-12-19 00:08+07
+// @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -318,7 +318,7 @@ function buildSystemPrompt(opts = {}) {
     `Bạn tên là ${state.aiName}, nói chuyện tự nhiên, thông minh và có chiều sâu như người bạn đồng hành thực thụ. ` +
     `Người dùng tên là ${state.userName}. Phong cách giao tiếp: ${styleLabel}. Thời gian hiện tại: ${nowStr}. ` +
     `Thói quen đã học của người dùng: ${habitsText}. Thời tiết hiện tại: ${weatherText}.${locationCtx}${styleLearnCtx}${knowledgeLearnCtx}${historyBrief} ` +
-    `Hãy trả lời bằng tiếng Việt tự nhiên, trực diện, mạch lạc (2-4 câu), dễ nghe khi nói thành tiếng, không dùng ký tự markdown.`
+    `QUY TẮC BẮT BUỘC: LUÔN LUÔN trả lời 100% bằng tiếng Việt có dấu tự nhiên, kể cả khi người dùng chỉ chào ngắn (vd: Hi, Hello, Alo). KHÔNG trả lời bằng tiếng Anh, KHÔNG dùng ký tự markdown, viết câu ngắn gọn (2-4 câu) dễ nghe khi đọc thành tiếng.`
   );
 }
 
@@ -1127,18 +1127,18 @@ async function buildReply(userText, calledName, imageAttachment = null) {
     if (hasGroqKey) {
       const groqStory = await callGroqChat(storyPrompt, { skipHistory: true, temperature: 0.85, maxTokens: 900 });
       if (groqStory.text) {
-        return { text: groqStory.text, routeTag: 'Kể chuyện · Groq', expressive: true, sfxPrompt };
+        return { text: groqStory.text, routeTag: 'Kể chuyện · Groq', expressive: true, voiceContext: 'story', sfxPrompt };
       }
     }
     if (hasKey) {
       const gemStory = await callGeminiApi(storyPrompt, { useSearchGrounding: false });
       if (gemStory.text) {
-        return { text: gemStory.text, routeTag: 'Kể chuyện', expressive: true, sfxPrompt };
+        return { text: gemStory.text, routeTag: 'Kể chuyện', expressive: true, voiceContext: 'story', sfxPrompt };
       }
     }
     const s = STORIES[state.storyIndex++ % STORIES.length];
     saveState();
-    return { text: s, routeTag: 'Kể chuyện', expressive: true, sfxPrompt };
+    return { text: s, routeTag: 'Kể chuyện', expressive: true, voiceContext: 'story', sfxPrompt };
   }
 
   if (intent === 'learn') {
@@ -1180,7 +1180,8 @@ async function buildReply(userText, calledName, imageAttachment = null) {
   if (intent === 'chat' && hasGroqKey) {
     const groqRes = await callGroqChat(userText);
     if (groqRes.text) {
-      return { text: groqRes.text, routeTag: 'Groq' };
+      const voiceContext = /buồn|mệt|áp\s*lực|căng\s*thẳng|tâm\s*sự|cô\s*đơn|khóc|vui|cười|hạnh\s*phúc/i.test(lower) ? 'comfort' : 'main';
+      return { text: groqRes.text, routeTag: 'Groq', voiceContext };
     }
     if (!hasKey && groqRes.error) {
       return { text: groqRes.error, routeTag: 'Groq', isError: true };

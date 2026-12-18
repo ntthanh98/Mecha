@@ -1,4 +1,4 @@
-// @version v2026.12.19-groq | @updated 2026-12-19 00:08+07
+// @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07
 // Đồng bộ đám mây hai chiều qua Supabase REST API (không cần backend trung gian)
 const SUPABASE_TABLE = 'an_sync_profiles';
 const SUPABASE_SETUP_SQL = `create table if not exists an_sync_profiles (

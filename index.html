@@ -1,4 +1,4 @@
-<!-- @version v2026.12.19-groq | @updated 2026-12-19 00:08+07 -->
+<!-- @version v2026.12.19-multi-voice | @updated 2026-12-19 01:28+07 -->
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -9,16 +9,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="An AI" />
   <meta name="theme-color" content="#030712" />
-  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261219" />
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261219" />
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261219" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261219" />
+  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261219d" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261219d" />
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261219d" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261219d" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=20261219d" />
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none">
 
@@ -99,33 +99,32 @@
       <p id="interimTranscript" class="mt-1 text-[11px] text-cyan-300/80 min-h-4 italic max-w-md w-full text-center truncate px-2"></p>
     </div>
 
-    <!-- Dedicated Animated DJ Music Stage (replaces 3D globe when Music Mode is active) -->
-    <div id="musicStage" class="hidden w-full flex-1 min-h-0 flex flex-col items-center justify-center gap-2 px-1">
-      <!-- Animated DJ Character Stage -->
-      <div class="relative w-64 h-52 sm:w-72 sm:h-60 flex items-center justify-center shrink-0">
-        <!-- Pulsing speaker halos behind DJ -->
-        <div class="dj-speaker-pulse absolute left-4 top-5 w-14 h-14 rounded-full border border-cyan-400/35 shadow-[0_0_20px_rgba(34,211,238,0.25)] pointer-events-none"></div>
-        <div class="dj-speaker-pulse absolute right-4 top-5 w-14 h-14 rounded-full border border-cyan-400/35 shadow-[0_0_20px_rgba(34,211,238,0.25)] pointer-events-none" style="animation-delay:0.25s"></div>
-        <div class="dj-ring-spin absolute inset-2 rounded-full border border-dashed border-cyan-400/25 pointer-events-none"></div>
-
-        <!-- DJ Artwork (grooves & tilts to the beat, radial mask blends seamlessly) -->
-        <img src="assets/dj-player.png" alt="DJ đang chơi nhạc" class="dj-avatar-groove dj-mask w-60 h-52 sm:w-68 sm:h-60 object-contain select-none pointer-events-none" />
-
-        <!-- Spinning turntable platters aligned to deck -->
-        <div class="dj-turntable-spin absolute bottom-7 left-12 sm:left-14 w-10 h-10 rounded-full border border-dashed border-cyan-300/60 pointer-events-none"></div>
-        <div class="dj-turntable-spin absolute bottom-7 right-12 sm:right-14 w-10 h-10 rounded-full border border-dashed border-cyan-300/60 pointer-events-none" style="animation-direction: reverse;"></div>
+    <!-- Dedicated Futuristic Music Stage (replaces 3D globe when Music Mode is active) -->
+    <div id="musicStage" class="hidden w-full flex-1 min-h-0 flex flex-col items-center justify-center gap-4 px-1">
+      <!-- Sleek Rotating Plasma Disc Stage (no cartoon box) -->
+      <div class="relative w-56 h-56 sm:w-64 sm:h-64 flex items-center justify-center shrink-0">
+        <div class="music-halo-pulse absolute inset-0 rounded-full pointer-events-none"></div>
+        <div class="dj-ring-spin absolute inset-1 rounded-full border border-dashed border-cyan-400/35 pointer-events-none"></div>
+        <div class="music-orbital-ring absolute inset-4 rounded-full border border-cyan-300/20 pointer-events-none"></div>
+        <div class="music-vinyl-disc relative w-40 h-40 sm:w-44 sm:h-44 rounded-full flex items-center justify-center overflow-hidden border border-cyan-300/45 shadow-[0_0_40px_rgba(34,211,238,0.28)]">
+          <img id="musicDiscArt" src="assets/ai-logo.png" alt="Đĩa nhạc" class="w-full h-full object-cover select-none pointer-events-none" />
+          <div class="music-vinyl-grooves absolute inset-0 rounded-full pointer-events-none"></div>
+          <div class="relative z-10 w-8 h-8 rounded-full bg-slate-950/90 border border-cyan-300/70 shadow-[0_0_16px_rgba(34,211,238,0.75)] flex items-center justify-center">
+            <span class="w-2.5 h-2.5 rounded-full bg-cyan-300 shadow-[0_0_10px_rgba(34,211,238,0.9)]"></span>
+          </div>
+        </div>
       </div>
 
-      <!-- Mockup-Matched Glassmorphic Music Card -->
+      <!-- Glassmorphic Music Card -->
       <div class="w-full max-w-md settings-card cyan-glow space-y-3">
         <div class="flex items-start gap-3">
-          <img id="musicThumb" src="assets/dj-player.png" alt="Ảnh bìa" class="w-14 h-14 rounded-xl object-cover border border-cyan-400/40 shrink-0 bg-slate-900" />
+          <img id="musicThumb" src="assets/ai-logo.png" alt="Ảnh bìa" class="w-12 h-12 rounded-xl object-cover border border-cyan-400/40 shrink-0 bg-slate-900" />
           <div class="flex-1 min-w-0">
             <h4 id="musicTitle" class="text-sm font-bold text-white uppercase tracking-wide truncate">Đang tải bài hát...</h4>
-            <p id="musicChannel" class="text-xs text-cyan-200/80 truncate mt-0.5">YouTube</p>
-            <span class="inline-flex items-center gap-1 mt-1.5 px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-400/35 text-[10px] font-semibold text-rose-300">
-              <i data-lucide="youtube" class="w-3 h-3"></i>
-              <span>YouTube Music</span>
+            <p id="musicChannel" class="text-xs text-cyan-200/80 truncate mt-0.5">Đang kết nối âm thanh...</p>
+            <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-[10px] font-semibold text-cyan-200">
+              <i data-lucide="music" class="w-3 h-3"></i>
+              <span>Audio Stream · Full</span>
             </span>
           </div>
           <button id="btnMusicClose" type="button" title="Đóng trình phát nhạc" class="w-7 h-7 rounded-full bg-slate-900/80 border border-cyan-500/25 text-slate-300 hover:text-cyan-200 flex items-center justify-center transition shrink-0">
@@ -177,9 +176,9 @@
         </div>
       </div>
 
-      <!-- Visible non-1px floating mini-player so Chrome/iOS Safari never mute or block YT audio -->
-      <div id="ytMiniWrap" class="fixed bottom-20 right-3 z-20 w-40 h-[90px] rounded-xl overflow-hidden border border-cyan-400/35 bg-black shadow-xl">
-        <div id="ytPlayerHost" class="w-full h-full"></div>
+      <!-- Hidden audio engine container (completely invisible, zero UI overlap) -->
+      <div id="ytMiniWrap" class="yt-hidden-engine" aria-hidden="true">
+        <div id="ytPlayerHost"></div>
       </div>
     </div>
 
@@ -516,10 +515,47 @@
             <div class="grid grid-cols-2 gap-2">
               <input id="inputElevenVoiceId" type="text" placeholder="Voice ID (vd: EXAVITQu4...)" class="settings-input" />
               <select id="selectElevenModel" class="settings-input">
-                <option value="eleven_multilingual_v2">Multilingual v2 (Chuẩn VN)</option>
-                <option value="eleven_flash_v2_5">Flash v2.5 (Siêu nhanh)</option>
+                <option value="eleven_flash_v2_5">Flash v2.5 (Khuyên dùng · Tiếng Việt nhanh)</option>
+                <option value="eleven_v3">Eleven v3 (Biểu cảm nhất · Tiếng Việt)</option>
+                <option value="eleven_v4">Eleven v4 (Mới nhất · 90+ ngôn ngữ)</option>
+                <option value="eleven_multilingual_v2">Multilingual v2 (Kém Tiếng Việt)</option>
               </select>
             </div>
+            <div class="flex items-center gap-2 pt-0.5">
+              <button id="btnLoadElevenVoices" type="button" class="flex-1 py-1.5 px-2.5 rounded-lg bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-[11px] font-semibold hover:bg-cyan-500/25 transition flex items-center justify-center gap-1.5">
+                <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+                <span>Tải danh sách giọng từ tài khoản</span>
+              </button>
+            </div>
+            <p id="elevenVoicesStatus" class="text-[10px] text-slate-400 leading-snug">Nhập ElevenLabs API Key rồi bấm <b>Tải danh sách giọng</b> để chọn trực tiếp &amp; nghe thử (không cần mò mã).</p>
+
+            <label class="flex items-center justify-between gap-2 pt-1 cursor-pointer">
+              <span class="text-[11px] text-slate-200">Tự động đổi giọng theo ngữ cảnh</span>
+              <input id="toggleElevenAutoVoice" type="checkbox" class="accent-cyan-400 w-4 h-4" checked />
+            </label>
+
+            <div class="space-y-1.5 pt-0.5">
+              <div class="flex items-center gap-1.5">
+                <select id="selectElevenVoiceMain" class="settings-input flex-1 text-[11px] py-1.5">
+                  <option value="">Giọng chính: dùng ô Voice ID ở trên</option>
+                </select>
+                <button id="btnPreviewVoiceMain" type="button" title="Nghe thử giọng chính" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-cyan-500/30 text-cyan-300 text-[11px] hover:bg-cyan-950/60 transition">Nghe</button>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <select id="selectElevenVoiceStory" class="settings-input flex-1 text-[11px] py-1.5">
+                  <option value="">Kể chuyện: dùng lại giọng chính</option>
+                </select>
+                <button id="btnPreviewVoiceStory" type="button" title="Nghe thử giọng kể chuyện" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-cyan-500/30 text-cyan-300 text-[11px] hover:bg-cyan-950/60 transition">Nghe</button>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <select id="selectElevenVoiceComfort" class="settings-input flex-1 text-[11px] py-1.5">
+                  <option value="">Tâm sự / Vui vẻ: dùng lại giọng chính</option>
+                </select>
+                <button id="btnPreviewVoiceComfort" type="button" title="Nghe thử giọng tâm sự" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-cyan-500/30 text-cyan-300 text-[11px] hover:bg-cyan-950/60 transition">Nghe</button>
+              </div>
+            </div>
+
+            <p class="text-[10px] text-slate-400 leading-snug">Mẹo: Chọn <b class="text-cyan-300">Flash v2.5</b> hoặc <b class="text-cyan-300">Eleven v3</b> để phát âm chuẩn Tiếng Việt (Multilingual v2 không hỗ trợ tiếng Việt). Nếu dùng ElevenLabs Free, hãy thêm sẵn 2–3 giọng Việt vào My Voices rồi bấm tải lại.</p>
           </div>
 
           <div class="settings-card space-y-2.5">
@@ -613,11 +649,11 @@
     <span id="toastText"></span>
   </div>
 
-  <script defer src="js/config.js?v=20261219"></script>
-  <script defer src="js/sync.js?v=20261219"></script>
-  <script defer src="js/visuals-3d.js?v=20261219"></script>
-  <script defer src="js/audio-speech.js?v=20261219"></script>
-  <script defer src="js/ai-services.js?v=20261219"></script>
-  <script defer src="js/app.js?v=20261219"></script>
+  <script defer src="js/config.js?v=20261219d"></script>
+  <script defer src="js/sync.js?v=20261219d"></script>
+  <script defer src="js/visuals-3d.js?v=20261219d"></script>
+  <script defer src="js/audio-speech.js?v=20261219d"></script>
+  <script defer src="js/ai-services.js?v=20261219d"></script>
+  <script defer src="js/app.js?v=20261219d"></script>
 </body>
 </html>
