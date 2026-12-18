@@ -1,4 +1,4 @@
-// @version v2026.12.19-story-geo | @updated 2026-12-19 01:55+07
+// @version v2026.12.19-weather-fx | @updated 2026-12-19 02:01+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';

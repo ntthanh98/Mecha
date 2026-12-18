@@ -1,4 +1,4 @@
-// @version v2026.12.19-story-geo | @updated 2026-12-19 01:55+07
+// @version v2026.12.19-weather-fx | @updated 2026-12-19 02:01+07
 // Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
 
 ttsAudio.playsInline = true;

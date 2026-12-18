@@ -1,4 +1,4 @@
-// @version v2026.12.19-story-geo | @updated 2026-12-19 01:55+07
+// @version v2026.12.19-weather-fx | @updated 2026-12-19 02:01+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -172,7 +172,7 @@ function renderWeatherStage(w) {
     if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
   }
   if (typeof startWeatherFx === 'function') {
-    startWeatherFx(w.weatherId, w.isDay);
+    startWeatherFx(w.weatherId, w.isDay, w.temp);
   }
 }
 
