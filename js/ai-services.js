@@ -1,4 +1,4 @@
-// @version v2026.12.16-d | @updated 2026-12-16 01:16+07 | Story intent + Zero-quota YouTube + Weather
+// @version v2026.12.19-groq | @updated 2026-12-19 00:08+07
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -179,9 +179,87 @@ async function callGeminiSimplePrompt(promptText) {
   }
 }
 
+
+async function callGroqChat(userText, opts = {}) {
+  const key = (state.groqApiKey || '').trim();
+  if (!key) return { hasKey: false, text: null, model: null, error: null };
+
+  const preferred = (state.groqModel || 'llama-3.3-70b-versatile').trim();
+  const candidates = [preferred, 'llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'qwen/qwen3-32b']
+    .filter((v, i, arr) => v && arr.indexOf(v) === i);
+
+  const messages = [
+    { role: 'system', content: opts.systemPrompt || buildSystemPrompt() }
+  ];
+  if (!opts.skipHistory && Array.isArray(state.messages) && state.messages.length > 0) {
+    const recent = state.messages.slice(-6);
+    for (let i = 0; i < recent.length; i++) {
+      const m = recent[i];
+      if (!m || !m.text) continue;
+      const isDupLast = i === recent.length - 1 && m.role === 'user' && m.text.trim() === userText.trim();
+      if (isDupLast) continue;
+      messages.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text });
+    }
+  }
+  messages.push({ role: 'user', content: userText });
+
+  let lastError = null;
+  for (const model of candidates) {
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${key}`
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: opts.temperature !== undefined ? opts.temperature : 0.7,
+          max_tokens: opts.maxTokens || 700
+        })
+      });
+      if (!res.ok) {
+        let detail = '';
+        try {
+          const errData = await res.json();
+          detail = (errData.error && errData.error.message) ? errData.error.message : '';
+        } catch (e) {}
+        lastError = `Lỗi Groq (${res.status})${detail ? ': ' + detail : ''}`;
+        if (res.status === 401) {
+          return { hasKey: true, text: null, model, error: 'Groq API Key không hợp lệ (401).' };
+        }
+        continue;
+      }
+      const data = await res.json();
+      let text = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content
+        ? String(data.choices[0].message.content)
+        : '';
+      text = text.replace(/<think>[\s\S]*?<\/think>/gi, '').replace(/[*#`]+/g, '').trim();
+      if (text) {
+        return { hasKey: true, text, model, error: null };
+      }
+    } catch (e) {
+      lastError = 'Không kết nối được Groq API.';
+    }
+  }
+  return { hasKey: true, text: null, model: preferred, error: lastError || 'Groq không phản hồi.' };
+}
+
+async function callGroqSimplePrompt(promptText) {
+  const res = await callGroqChat(promptText, {
+    systemPrompt: 'Bạn là trợ lý phân tích hội thoại chính xác. Luôn trả về đúng định dạng được yêu cầu, không giải thích thêm.',
+    skipHistory: true,
+    temperature: 0.2,
+    maxTokens: 320
+  });
+  return res.text || null;
+}
+
 async function extractSmartMemoryWithGemini(recentMessages) {
-  const key = (state.geminiApiKey || '').trim();
-  if (!key || !recentMessages || recentMessages.length === 0) return [];
+  const groqKey = (state.groqApiKey || '').trim();
+  const gemKey = (state.geminiApiKey || '').trim();
+  if ((!groqKey && !gemKey) || !recentMessages || recentMessages.length === 0) return [];
   const existing = state.habits.slice(0, 20).map((h) => `[${h.category}] ${h.content}`).join('; ') || 'Chưa có';
   const convo = recentMessages.map((m) => `${m.role === 'user' ? state.userName : state.aiName}: ${m.text}`).join('\n');
   const prompt =
@@ -193,7 +271,9 @@ async function extractSmartMemoryWithGemini(recentMessages) {
     `{"insights":[{"category":"Hoạt động yêu thích|Niềm vui|Mục tiêu & Định hướng|Lối sống|Tên gọi","content":"cụm ngắn gọn tối đa 15 từ"}]}. ` +
     `Nếu chỉ là câu xã giao (như "Ok", "Xin chào", hỏi thời tiết) hoặc trùng bộ nhớ đã có, trả về {"insights":[]}. Tối đa 2 mục mới.`;
 
-  const raw = await callGeminiSimplePrompt(prompt);
+  let raw = null;
+  if (groqKey) raw = await callGroqSimplePrompt(prompt);
+  if (!raw && gemKey) raw = await callGeminiSimplePrompt(prompt);
   if (!raw) return [];
   try {
     const cleaned = raw.replace(/```json|```/gi, '').trim();
@@ -401,7 +481,7 @@ function schedulePcm24kChunk(base64Pcm) {
   const bytes = new Uint8Array(byteLen);
   for (let i = 0; i < byteLen; i++) bytes[i] = bin.charCodeAt(i);
   const sampleCount = Math.floor(byteLen / 2);
-  if (sampleCount <= 0) return 0;
+  if (sampleCount <= 0) return { remainingMs: 0, audible: false };
   const floatData = new Float32Array(sampleCount);
   const view = new DataView(bytes.buffer);
   let sumSq = 0;
@@ -990,6 +1070,7 @@ async function buildReply(userText, calledName, imageAttachment = null) {
   const user = state.userName;
   const intent = classifyInputIntent(userText);
 
+  const hasGroqKey = Boolean((state.groqApiKey || '').trim());
   const hasKey = Boolean((state.geminiApiKey || '').trim());
   const maybeReadWithLive = async (resObj) => {
     if (hasKey && state.liveReadLookup !== false && resObj && resObj.text && !resObj.isError) {
@@ -1042,8 +1123,14 @@ async function buildReply(userText, calledName, imageAttachment = null) {
       : (/mưa|buồn/i.test(lower)
           ? 'gentle rain falling on window, soft distant thunder, calm night ambience'
           : 'warm cozy fireplace crackling softly, gentle night crickets ambience');
+    const storyPrompt = `Hãy kể một câu chuyện bằng tiếng Việt thật lôi cuốn, có nhịp ngắt và nhấn nhá tự nhiên (4-7 câu, không dùng ký tự markdown) theo yêu cầu: "${userText}"`;
+    if (hasGroqKey) {
+      const groqStory = await callGroqChat(storyPrompt, { skipHistory: true, temperature: 0.85, maxTokens: 900 });
+      if (groqStory.text) {
+        return { text: groqStory.text, routeTag: 'Kể chuyện · Groq', expressive: true, sfxPrompt };
+      }
+    }
     if (hasKey) {
-      const storyPrompt = `Hãy kể một câu chuyện bằng tiếng Việt thật lôi cuốn, có nhịp ngắt và nhấn nhá tự nhiên (4-7 câu, không dùng ký tự markdown) theo yêu cầu: "${userText}"`;
       const gemStory = await callGeminiApi(storyPrompt, { useSearchGrounding: false });
       if (gemStory.text) {
         return { text: gemStory.text, routeTag: 'Kể chuyện', expressive: true, sfxPrompt };
@@ -1090,6 +1177,16 @@ async function buildReply(userText, calledName, imageAttachment = null) {
     }
   }
 
+  if (intent === 'chat' && hasGroqKey) {
+    const groqRes = await callGroqChat(userText);
+    if (groqRes.text) {
+      return { text: groqRes.text, routeTag: 'Groq' };
+    }
+    if (!hasKey && groqRes.error) {
+      return { text: groqRes.error, routeTag: 'Groq', isError: true };
+    }
+  }
+
   if (intent === 'chat' && hasKey) {
     const liveRes = await callGeminiLiveChat(userText);
     if (liveRes.ok && (liveRes.gotAudio || liveRes.text)) {
@@ -1127,7 +1224,7 @@ async function buildReply(userText, calledName, imageAttachment = null) {
   if (lower.includes('buồn') || lower.includes('mệt') || lower.includes('tâm sự')) {
     return { text: `Nghe ${user} nói vậy ${ai} thương quá. Cứ kể hết ra đây, ${ai} đang ngồi lắng nghe bạn đây.`, routeTag: null };
   }
-  return { text: `${ai} đã nghe rõ rồi ${user}. Bạn hãy nhập Gemini API Key trong phần Cài đặt để mình trò chuyện thông minh và nhớ ngữ cảnh sâu hơn nhé.`, routeTag: null };
+  return { text: `${ai} đã nghe rõ rồi ${user}. Bạn hãy nhập Groq hoặc Gemini API Key trong phần Cài đặt để mình trò chuyện thông minh và nhớ ngữ cảnh sâu hơn nhé.`, routeTag: null };
 }
 
 

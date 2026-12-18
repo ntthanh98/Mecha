@@ -1,4 +1,4 @@
-// @version v2026.12.16-weather | @updated 2026-12-16 00:54+07 | 2026-12-14 (Supabase Grant Fix)
+// @version v2026.12.19-groq | @updated 2026-12-19 00:08+07
 // Đồng bộ đám mây hai chiều qua Supabase REST API (không cần backend trung gian)
 const SUPABASE_TABLE = 'an_sync_profiles';
 const SUPABASE_SETUP_SQL = `create table if not exists an_sync_profiles (

@@ -1,4 +1,4 @@
-// @version v2026.12.16-weather | @updated 2026-12-16 00:54+07 | 2026-12-15 (YouTube Music)
+// @version v2026.12.19-groq | @updated 2026-12-19 00:08+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';
@@ -7,6 +7,8 @@ const DEFAULT_STATE = {
   aiName: 'An',
   userName: 'Bạn',
   personality: 'warm',
+  groqApiKey: '',
+  groqModel: 'llama-3.3-70b-versatile',
   geminiApiKey: '',
   geminiModel: 'gemini-3.8-flash',
   liveReadLookup: true,

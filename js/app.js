@@ -1,4 +1,4 @@
-// @version v2026.12.16-f | @updated 2026-12-16 01:52+07 | Apple-style Boot Intro + Plasma Logo
+// @version v2026.12.19-groq | @updated 2026-12-19 00:08+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -120,6 +120,7 @@ function setMusicPlayingUi(playing, needsTap = false) {
 }
 
 function stopYouTubeMusicMode() {
+  clearTimeout(ytAutoplayWatchdog);
   try {
     if (ytPlayer && typeof ytPlayer.stopVideo === 'function') ytPlayer.stopVideo();
   } catch (e) {}
@@ -366,9 +367,10 @@ async function handleSpokenInput(transcript) {
       speakText(reply, { expressive: Boolean(replyObj.expressive), sfxPrompt: replyObj.sfxPrompt || null });
     }
 
-    // Background smart memory extraction via Gemini every 2 user turns (or rich sharing)
+    // Background smart memory extraction (Groq first, Gemini fallback) every 5 user turns
     userTurnCountSinceMemory += 1;
-    if ((state.geminiApiKey || '').trim() && !isErrReply && (userTurnCountSinceMemory >= 2 || text.length >= 35)) {
+    const hasMemoryKey = Boolean((state.groqApiKey || '').trim() || (state.geminiApiKey || '').trim());
+    if (hasMemoryKey && !isErrReply && userTurnCountSinceMemory >= 5) {
       userTurnCountSinceMemory = 0;
       extractSmartMemoryWithGemini(state.messages.slice(-6)).then((smartAdded) => {
         if (smartAdded.length > 0) showToast(`✨ Bộ nhớ AI: ${smartAdded[0]}`);
@@ -573,8 +575,17 @@ document.addEventListener('DOMContentLoaded', () => {
     handleSpokenInput(val);
   });
 
+  const btnOpenCam = document.getElementById('btnOpenCamera');
   const camInput = document.getElementById('cameraFileInput');
   const btnClearImg = document.getElementById('btnClearImage');
+  if (btnOpenCam && camInput) {
+    btnOpenCam.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        camInput.click();
+      }
+    });
+  }
   if (camInput) {
     camInput.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
@@ -842,6 +853,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const inpAi = document.getElementById('inputAiName');
   const inpUser = document.getElementById('inputUserName');
   const selPers = document.getElementById('selectPersonality');
+  const inpGroqKey = document.getElementById('inputGroqKey');
+  const selGroqModel = document.getElementById('selectGroqModel');
   const inpGemKey = document.getElementById('inputGeminiKey');
   const selGemModel = document.getElementById('selectGeminiModel');
   const inpWeatherKey = document.getElementById('inputWeatherKey');
@@ -927,6 +940,8 @@ document.addEventListener('DOMContentLoaded', () => {
     inpAi.value = state.aiName;
     inpUser.value = state.userName;
     selPers.value = state.personality;
+    if (inpGroqKey) inpGroqKey.value = state.groqApiKey || '';
+    if (selGroqModel) selGroqModel.value = state.groqModel || 'llama-3.3-70b-versatile';
     inpGemKey.value = state.geminiApiKey || '';
     selGemModel.value = state.geminiModel || 'gemini-3.8-flash';
     const togLiveRead = document.getElementById('toggleLiveReadLookup');
@@ -965,8 +980,13 @@ document.addEventListener('DOMContentLoaded', () => {
       aiName: inpAi.value.trim() || state.aiName,
       userName: inpUser.value.trim() || state.userName,
       personality: selPers.value,
+      groqApiKey: inpGroqKey ? inpGroqKey.value.trim() : (state.groqApiKey || ''),
+      groqModel: selGroqModel ? selGroqModel.value : (state.groqModel || 'llama-3.3-70b-versatile'),
       geminiApiKey: inpGemKey.value.trim(),
       geminiModel: selGemModel.value,
+      liveReadLookup: (document.getElementById('toggleLiveReadLookup') ? document.getElementById('toggleLiveReadLookup').checked : state.liveReadLookup !== false),
+      youtubeMusicEnabled: (document.getElementById('toggleYoutubeMusic') ? document.getElementById('toggleYoutubeMusic').checked : state.youtubeMusicEnabled !== false),
+      youtubeApiKey: (document.getElementById('inputYoutubeKey') ? document.getElementById('inputYoutubeKey').value.trim() : (state.youtubeApiKey || '')),
       weatherApiKey: inpWeatherKey.value.trim(),
       defaultCity: inpDefCity.value.trim() || 'Hanoi',
       voiceURI: selVoice.value,
@@ -1016,8 +1036,13 @@ document.addEventListener('DOMContentLoaded', () => {
         aiName: parsed.aiName || state.aiName,
         userName: parsed.userName || state.userName,
         personality: parsed.personality || state.personality,
+        groqApiKey: parsed.groqApiKey !== undefined ? String(parsed.groqApiKey).trim() : (state.groqApiKey || ''),
+        groqModel: parsed.groqModel || state.groqModel || 'llama-3.3-70b-versatile',
         geminiApiKey: parsed.geminiApiKey || '',
         geminiModel: parsed.geminiModel || state.geminiModel,
+        liveReadLookup: parsed.liveReadLookup !== undefined ? Boolean(parsed.liveReadLookup) : state.liveReadLookup !== false,
+        youtubeMusicEnabled: parsed.youtubeMusicEnabled !== undefined ? Boolean(parsed.youtubeMusicEnabled) : state.youtubeMusicEnabled !== false,
+        youtubeApiKey: parsed.youtubeApiKey !== undefined ? String(parsed.youtubeApiKey).trim() : (state.youtubeApiKey || ''),
         weatherApiKey: parsed.weatherApiKey || '',
         defaultCity: parsed.defaultCity || state.defaultCity,
         voiceURI: parsed.voiceURI || '',
@@ -1035,8 +1060,16 @@ document.addEventListener('DOMContentLoaded', () => {
       inpAi.value = state.aiName;
       inpUser.value = state.userName;
       selPers.value = state.personality;
+      if (inpGroqKey) inpGroqKey.value = state.groqApiKey || '';
+      if (selGroqModel) selGroqModel.value = state.groqModel || 'llama-3.3-70b-versatile';
       inpGemKey.value = state.geminiApiKey;
       selGemModel.value = state.geminiModel;
+      const togLiveImp = document.getElementById('toggleLiveReadLookup');
+      if (togLiveImp) togLiveImp.checked = state.liveReadLookup !== false;
+      const togYtImp = document.getElementById('toggleYoutubeMusic');
+      if (togYtImp) togYtImp.checked = state.youtubeMusicEnabled !== false;
+      const inpYtImp = document.getElementById('inputYoutubeKey');
+      if (inpYtImp) inpYtImp.value = state.youtubeApiKey || '';
       inpWeatherKey.value = state.weatherApiKey;
       inpDefCity.value = state.defaultCity;
       selVoice.value = state.voiceURI;
@@ -1064,6 +1097,8 @@ document.addEventListener('DOMContentLoaded', () => {
     state.aiName = inpAi.value.trim() || 'An';
     state.userName = inpUser.value.trim() || 'Bạn';
     state.personality = selPers.value;
+    if (inpGroqKey) state.groqApiKey = inpGroqKey.value.trim();
+    if (selGroqModel) state.groqModel = selGroqModel.value;
     state.geminiApiKey = inpGemKey.value.trim();
     state.geminiModel = selGemModel.value;
     const togLiveReadSave = document.getElementById('toggleLiveReadLookup');

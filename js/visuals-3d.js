@@ -1,4 +1,4 @@
-// @version v2026.12.16-weather | @updated 2026-12-16 00:54+07 | 2026-12-16 (3D + Weather FX)
+// @version v2026.12.19-groq | @updated 2026-12-19 00:08+07
 // Lõi đồ họa 3D Three.js và sóng âm thanh
 
 function setVisualMode(mode, customText) {

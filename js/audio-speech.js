@@ -1,4 +1,4 @@
-// @version v2026.12.16-d | @updated 2026-12-16 01:16+07 | Expressive TTS + Story Sound Effects
+// @version v2026.12.19-groq | @updated 2026-12-19 00:08+07
 // Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
 
 ttsAudio.playsInline = true;
@@ -52,9 +52,7 @@ function resumeRecognitionAfterSpeech(delayMs = 450) {
     if (isMicActive && !isAiSpeaking && !isProcessingReply && recognition) {
       setAudioSessionMode('play-and-record');
       setMicStreamEnabled(true);
-      setAudioSessionMode('play-and-record');
-    setMicStreamEnabled(true);
-    try { recognition.start(); } catch (e) {}
+      try { recognition.start(); } catch (e) {}
     }
   }, delayMs);
 }
