@@ -1,4 +1,4 @@
-// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
+// @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -257,14 +257,12 @@ async function openYouTubeMusicMode(track) {
   const orbStage = document.getElementById('orbStage');
   const musicStage = document.getElementById('musicStage');
   const thumb = document.getElementById('musicThumb');
-  const discArt = document.getElementById('musicDiscArt');
   const title = document.getElementById('musicTitle');
   const channel = document.getElementById('musicChannel');
   const ext = document.getElementById('btnMusicExternal');
 
-  const coverSrc = track.thumb || 'assets/dj-player.png';
+  const coverSrc = track.thumb || 'assets/ai-logo.png';
   if (thumb) thumb.src = coverSrc;
-  if (discArt) discArt.src = 'assets/dj-player.png';
   if (title) title.textContent = track.title || 'Đang phát nhạc';
   if (channel) channel.textContent = track.channel || 'YouTube';
   if (ext) ext.href = track.url || `https://www.youtube.com/watch?v=${track.videoId}`;
@@ -689,6 +687,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const btnWeatherClose = document.getElementById('btnWeatherClose');
   const btnWeatherRefresh = document.getElementById('btnWeatherRefresh');
+  const btnMorningBrief = document.getElementById('btnMorningBrief');
+  if (btnMorningBrief) {
+    btnMorningBrief.addEventListener('click', () => {
+      if (typeof unlockAudioPlayback === 'function') unlockAudioPlayback();
+      handleSpokenInput('Chào buổi sáng');
+    });
+  }
   if (btnWeatherClose) btnWeatherClose.addEventListener('click', () => stopWeatherMode());
   const heroIconBtn = document.getElementById('weatherHeroIcon');
   if (heroIconBtn) {

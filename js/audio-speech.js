@@ -1,4 +1,4 @@
-// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
+// @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07
 // Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
 
 ttsAudio.playsInline = true;

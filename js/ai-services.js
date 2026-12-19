@@ -1,4 +1,4 @@
-// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
+// @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -433,6 +433,9 @@ function classifyInputIntent(userText) {
     if (/(?:\s)(?:mở\s+bài|phát\s+bài|phát\s+nhạc|nghe\s+bài|nghe\s+nhạc|bật\s+bài|bật\s+nhạc|mở\s+nhạc)(?=[\s.,?!;:]|$)/i.test(pad)) {
       return 'music';
     }
+  }
+  if (/(?:\s)(?:chào\s+buổi\s+sáng|bản\s+tin\s+(?:buổi\s+)?sáng|điểm\s+tin\s+(?:buổi\s+)?sáng|tóm\s+tắt\s+buổi\s+sáng|morning\s+brief)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    return 'morning_brief';
   }
   if (/(?:\s)(?:hãy\s+|tự\s+|lên\s+mạng\s+|tìm\s+kiếm\s+(?:và|rồi)\s+|tìm\s+hiểu\s+(?:và|rồi)\s+|nghiên\s+cứu\s+(?:và|rồi)\s+)?(?:học\s+(?:về|cách|làm|nấu|pha|thuộc|thêm\s+về)|ghi\s+nhớ\s+kiến\s+thức)(?=[\s.,?!;:]|$)/i.test(pad)) {
     return 'learn';
@@ -1165,6 +1168,54 @@ async function searchYouTubeMusic(userText) {
   return { ok: false, error: 'Chưa tìm thấy bài hát phù hợp. Bạn thử nói rõ tên bài hoặc thêm YouTube API Key trong Cài đặt nhé.' };
 }
 
+
+async function buildMorningBrief() {
+  const user = state.userName || 'Bạn';
+  const now = new Date();
+  const timeStr = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+  const dateStr = now.toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
+  const hasGem = Boolean((state.geminiApiKey || '').trim());
+
+  const [w, newsRes] = await Promise.all([
+    requestGeoAndWeather().catch(() => null),
+    hasGem
+      ? callGeminiApi('Tóm tắt thật ngắn gọn 3 tin nổi bật mới nhất tại Việt Nam và thế giới hôm nay (mỗi tin 1 câu ngắn, viết liền tự nhiên bằng tiếng Việt, không dùng markdown hay ký tự đặc biệt).', { useSearchGrounding: true }).catch(() => ({ text: null }))
+      : Promise.resolve({ text: null })
+  ]);
+
+  const sections = [`Chào buổi sáng ${user}! Bây giờ là ${timeStr}, ${dateStr}.`];
+
+  if (w && !w.error && w.temp !== null) {
+    if (typeof openWeatherMode === 'function') openWeatherMode(w);
+    let wLine = `Thời tiết tại ${w.city} hiện khoảng ${Math.round(w.temp)} độ C, trời ${w.description}`;
+    if (Array.isArray(w.forecast) && w.forecast[0] && w.forecast[0].tempMin !== null && w.forecast[0].tempMax !== null) {
+      wLine += `, hôm nay dao động từ ${w.forecast[0].tempMin} đến ${w.forecast[0].tempMax} độ, khả năng mưa ${w.forecast[0].rainProb ?? 0} phần trăm`;
+    }
+    sections.push(wLine + '.');
+  }
+
+  const reminders = (state.habits || []).filter((h) => h && h.content).slice(0, 2);
+  if (reminders.length > 0) {
+    sections.push(`Ghi chú về bạn: ${reminders.map((h) => h.content).join('; ')}.`);
+  }
+
+  if (newsRes && newsRes.text) {
+    const cleanNews = newsRes.text.replace(/[*#`]+/g, '').trim();
+    sections.push(`Điểm tin mới nhất: ${cleanNews}`);
+  } else if (!hasGem) {
+    sections.push('Bạn thêm Gemini API Key nếu muốn nghe thêm điểm tin mới nhất mỗi sáng nhé.');
+  }
+
+  sections.push('Chúc bạn một ngày nhiều năng lượng và thật vui!');
+  return {
+    text: sections.join(' '),
+    routeTag: 'Bản tin sáng',
+    voiceContext: 'main',
+    weatherData: w && !w.error ? w : null,
+    openWeatherStage: Boolean(w && !w.error && w.temp !== null)
+  };
+}
+
 async function buildReply(userText, calledName, imageAttachment = null) {
   const lower = userText.toLowerCase();
   const ai = state.aiName;
@@ -1216,6 +1267,10 @@ async function buildReply(userText, calledName, imageAttachment = null) {
       };
     }
     return { text: track.error, routeTag: 'YouTube Music', isError: true };
+  }
+
+  if (intent === 'morning_brief') {
+    return await buildMorningBrief();
   }
 
   if (intent === 'story') {

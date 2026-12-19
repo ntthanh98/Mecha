@@ -1,4 +1,4 @@
-<!-- @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07 -->
+<!-- @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07 -->
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -9,16 +9,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="An AI" />
   <meta name="theme-color" content="#030712" />
-  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261219i" />
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261219i" />
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261219i" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261219i" />
+  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261220b" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261220b" />
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261220b" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261220b" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=20261219i" />
+  <link rel="stylesheet" href="css/style.css?v=20261220b" />
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none">
 
@@ -50,6 +50,14 @@
     </button>
 
     <div class="flex items-center gap-2 shrink-0">
+      <button
+        id="btnMorningBrief"
+        type="button"
+        title="Bản tin buổi sáng (giờ, thời tiết, tin mới)"
+        class="p-2 rounded-xl border border-amber-400/25 bg-slate-900/50 text-amber-200 hover:bg-amber-950/40 hover:border-amber-300/60 transition"
+      >
+        <i data-lucide="sunrise" class="w-5 h-5"></i>
+      </button>
       <label
         id="btnOpenCamera"
         for="cameraFileInput"
@@ -101,15 +109,103 @@
 
     <!-- Dedicated Futuristic Music Stage (replaces 3D globe when Music Mode is active) -->
     <div id="musicStage" class="hidden w-full flex-1 min-h-0 flex flex-col items-center justify-center gap-4 px-1">
-      <!-- Animated DJ Stage (blended seamlessly with mix-blend-screen, zero box edge) -->
-      <div class="relative w-64 h-52 sm:w-72 sm:h-60 flex items-center justify-center shrink-0">
-        <div class="music-halo-pulse absolute inset-0 rounded-full pointer-events-none"></div>
-        <div class="dj-speaker-pulse absolute left-4 top-5 w-14 h-14 rounded-full border border-cyan-400/35 shadow-[0_0_20px_rgba(34,211,238,0.25)] pointer-events-none"></div>
-        <div class="dj-speaker-pulse absolute right-4 top-5 w-14 h-14 rounded-full border border-cyan-400/35 shadow-[0_0_20px_rgba(34,211,238,0.25)] pointer-events-none" style="animation-delay:0.25s"></div>
+      <!-- Modular Multi-Layer Animated DJ Stage (100% transparent vector layers, independent CSS motion) -->
+      <div class="dj-rig-stage relative w-72 h-56 sm:w-80 sm:h-60 flex items-center justify-center shrink-0 select-none pointer-events-none" aria-hidden="true">
+        <div class="music-halo-pulse absolute inset-4 rounded-full pointer-events-none"></div>
         <div class="dj-ring-spin absolute inset-2 rounded-full border border-dashed border-cyan-400/25 pointer-events-none"></div>
-        <img id="musicDiscArt" src="assets/dj-player.png" alt="DJ đang chơi nhạc" class="dj-avatar-groove dj-mask dj-blend-seamless w-60 h-52 sm:w-68 sm:h-60 object-contain select-none pointer-events-none" />
-        <div class="dj-turntable-spin absolute bottom-7 left-12 sm:left-14 w-10 h-10 rounded-full border border-dashed border-cyan-300/60 pointer-events-none"></div>
-        <div class="dj-turntable-spin absolute bottom-7 right-12 sm:right-14 w-10 h-10 rounded-full border border-dashed border-cyan-300/60 pointer-events-none" style="animation-direction: reverse;"></div>
+
+        <!-- Floating Neon Music Notes -->
+        <span class="dj-note dj-note-1 absolute left-8 top-10 text-cyan-300/80 text-sm">♪</span>
+        <span class="dj-note dj-note-2 absolute right-9 top-12 text-teal-300/80 text-base">♫</span>
+        <span class="dj-note dj-note-3 absolute left-14 top-4 text-sky-300/70 text-xs">♬</span>
+
+        <!-- Layered Vector DJ Character + Turntables + Bass Speakers -->
+        <svg id="djModularRig" viewBox="0 0 320 220" class="relative z-10 w-full h-full overflow-visible">
+          <defs>
+            <radialGradient id="djGlowGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.38" />
+              <stop offset="100%" stop-color="#22d3ee" stop-opacity="0" />
+            </radialGradient>
+            <linearGradient id="djSuitGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0f2942" />
+              <stop offset="100%" stop-color="#061224" />
+            </linearGradient>
+          </defs>
+
+          <!-- Layer 1: Left & Right Pulsing Bass Speakers -->
+          <g class="dj-speaker dj-speaker-left" transform="translate(46, 108)">
+            <rect x="-24" y="-34" width="48" height="68" rx="10" fill="rgba(8,22,42,0.88)" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="1.6" />
+            <circle cx="0" cy="-14" r="9" fill="#061326" stroke="#67e8f9" stroke-width="1.4" />
+            <circle class="dj-woofer-cone" cx="0" cy="14" r="15" fill="#061326" stroke="#22d3ee" stroke-width="2" />
+            <circle class="dj-woofer-core" cx="0" cy="14" r="5" fill="#22d3ee" fill-opacity="0.75" />
+          </g>
+          <g class="dj-speaker dj-speaker-right" transform="translate(274, 108)">
+            <rect x="-24" y="-34" width="48" height="68" rx="10" fill="rgba(8,22,42,0.88)" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="1.6" />
+            <circle cx="0" cy="-14" r="9" fill="#061326" stroke="#67e8f9" stroke-width="1.4" />
+            <circle class="dj-woofer-cone" cx="0" cy="14" r="15" fill="#061326" stroke="#22d3ee" stroke-width="2" />
+            <circle class="dj-woofer-core" cx="0" cy="14" r="5" fill="#22d3ee" fill-opacity="0.75" />
+          </g>
+
+          <!-- Layer 2: Ambient Back Halo -->
+          <circle cx="160" cy="96" r="72" fill="url(#djGlowGrad)" class="dj-back-glow" />
+
+          <!-- Layer 3: DJ Torso & Shoulders (independent sway) -->
+          <g class="dj-torso-layer">
+            <path d="M114 146 C114 108, 134 94, 160 94 C186 94, 206 108, 206 146 Z" fill="url(#djSuitGrad)" stroke="#38bdf8" stroke-width="1.8" />
+            <path d="M144 96 L160 120 L176 96" fill="none" stroke="#67e8f9" stroke-width="1.6" stroke-linecap="round" />
+            <!-- Left & Right Arms -->
+            <path class="dj-arm-left" d="M122 112 Q104 128 112 146" fill="none" stroke="#22d3ee" stroke-width="5.5" stroke-linecap="round" opacity="0.85" />
+            <path class="dj-arm-right" d="M198 112 Q216 128 208 146" fill="none" stroke="#22d3ee" stroke-width="5.5" stroke-linecap="round" opacity="0.85" />
+          </g>
+
+          <!-- Layer 4: DJ Head & Glowing Headphones (independent beat nod!) -->
+          <g class="dj-head-bob">
+            <!-- Soundwave Arcs -->
+            <path class="dj-wave-arc" d="M126 60 Q117 70 126 80" fill="none" stroke="#67e8f9" stroke-width="1.6" stroke-linecap="round" />
+            <path class="dj-wave-arc" d="M194 60 Q203 70 194 80" fill="none" stroke="#67e8f9" stroke-width="1.6" stroke-linecap="round" />
+            <!-- Headband -->
+            <path d="M134 68 C134 36, 186 36, 186 68" fill="none" stroke="#67e8f9" stroke-width="4.5" stroke-linecap="round" />
+            <!-- Face / Helmet -->
+            <circle cx="160" cy="70" r="22" fill="#081a30" stroke="#38bdf8" stroke-width="1.8" />
+            <!-- Glowing Visor Eyes -->
+            <rect x="145" y="65" width="30" height="8" rx="4" fill="#0e7490" fill-opacity="0.65" stroke="#67e8f9" stroke-width="1" />
+            <circle class="dj-visor-led" cx="153" cy="69" r="2.2" fill="#a5f3fc" />
+            <circle class="dj-visor-led" cx="167" cy="69" r="2.2" fill="#a5f3fc" />
+            <!-- Headphone Earcups -->
+            <rect class="dj-earcup" x="129" y="59" width="9" height="22" rx="4.5" fill="#0f172a" stroke="#22d3ee" stroke-width="2" />
+            <rect class="dj-earcup" x="182" y="59" width="9" height="22" rx="4.5" fill="#0f172a" stroke="#22d3ee" stroke-width="2" />
+          </g>
+
+          <!-- Layer 5: DJ Deck Console -->
+          <g class="dj-console-layer">
+            <rect x="66" y="140" width="188" height="46" rx="12" fill="rgba(6,18,36,0.94)" stroke="#22d3ee" stroke-opacity="0.65" stroke-width="1.8" />
+            <!-- Mixer Center Faders -->
+            <line x1="146" y1="150" x2="146" y2="176" stroke="#1e3a5f" stroke-width="2.5" stroke-linecap="round" />
+            <line x1="160" y1="150" x2="160" y2="176" stroke="#1e3a5f" stroke-width="2.5" stroke-linecap="round" />
+            <line x1="174" y1="150" x2="174" y2="176" stroke="#1e3a5f" stroke-width="2.5" stroke-linecap="round" />
+            <rect class="dj-fader dj-fader-1" x="142" y="158" width="8" height="4" rx="2" fill="#67e8f9" />
+            <rect class="dj-fader dj-fader-2" x="156" y="154" width="8" height="4" rx="2" fill="#2dd4bf" />
+            <rect class="dj-fader dj-fader-3" x="170" y="162" width="8" height="4" rx="2" fill="#67e8f9" />
+          </g>
+
+          <!-- Layer 6: Independent Spinning Turntable Vinyl Platters -->
+          <g class="dj-platter-wrap" transform="translate(106, 163)">
+            <g class="dj-platter dj-platter-left">
+              <circle cx="0" cy="0" r="18" fill="#040c18" stroke="#22d3ee" stroke-width="1.6" />
+              <circle cx="0" cy="0" r="12" fill="none" stroke="#67e8f9" stroke-opacity="0.4" stroke-dasharray="6 4" stroke-width="1.4" />
+              <circle cx="0" cy="0" r="4.5" fill="#22d3ee" />
+              <circle cx="11" cy="0" r="1.8" fill="#a5f3fc" />
+            </g>
+          </g>
+          <g class="dj-platter-wrap" transform="translate(214, 163)">
+            <g class="dj-platter dj-platter-right">
+              <circle cx="0" cy="0" r="18" fill="#040c18" stroke="#22d3ee" stroke-width="1.6" />
+              <circle cx="0" cy="0" r="12" fill="none" stroke="#2dd4bf" stroke-opacity="0.45" stroke-dasharray="6 4" stroke-width="1.4" />
+              <circle cx="0" cy="0" r="4.5" fill="#2dd4bf" />
+              <circle cx="-11" cy="0" r="1.8" fill="#a5f3fc" />
+            </g>
+          </g>
+        </svg>
       </div>
 
       <!-- Glassmorphic Music Card -->
@@ -714,11 +810,11 @@
     <span id="toastText"></span>
   </div>
 
-  <script defer src="js/config.js?v=20261219i"></script>
-  <script defer src="js/sync.js?v=20261219i"></script>
-  <script defer src="js/visuals-3d.js?v=20261219i"></script>
-  <script defer src="js/audio-speech.js?v=20261219i"></script>
-  <script defer src="js/ai-services.js?v=20261219i"></script>
-  <script defer src="js/app.js?v=20261219i"></script>
+  <script defer src="js/config.js?v=20261220b"></script>
+  <script defer src="js/sync.js?v=20261220b"></script>
+  <script defer src="js/visuals-3d.js?v=20261220b"></script>
+  <script defer src="js/audio-speech.js?v=20261220b"></script>
+  <script defer src="js/ai-services.js?v=20261220b"></script>
+  <script defer src="js/app.js?v=20261220b"></script>
 </body>
 </html>

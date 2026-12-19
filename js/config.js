@@ -1,4 +1,4 @@
-// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
+// @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';
