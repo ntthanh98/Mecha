@@ -1,4 +1,4 @@
-// @version v2026.12.19-weather-fx | @updated 2026-12-19 02:01+07
+// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -173,6 +173,38 @@ function renderWeatherStage(w) {
   }
   if (typeof startWeatherFx === 'function') {
     startWeatherFx(w.weatherId, w.isDay, w.temp);
+  }
+  const fWrap = document.getElementById('weatherForecastWrap');
+  const fRow = document.getElementById('weatherForecastRow');
+  if (fWrap && fRow) {
+    if (Array.isArray(w.forecast) && w.forecast.length > 0) {
+      fWrap.classList.remove('hidden');
+      fRow.innerHTML = w.forecast.map((f, idx) => `
+        <button type="button" data-fx-id="${f.weatherId}" data-fx-temp="${f.tempMax ?? 22}" data-fx-desc="${escapeHtml(f.description)}" data-fx-day="${escapeHtml(f.dayLabel)}"
+          class="shrink-0 min-w-[66px] px-2 py-1.5 rounded-xl bg-slate-900/75 border ${idx === 0 ? 'border-cyan-400/50' : 'border-cyan-500/20'} hover:border-cyan-300/60 transition text-center">
+          <div class="text-[10px] font-semibold text-cyan-100">${escapeHtml(f.dayLabel)}</div>
+          <i data-lucide="${getWeatherLucideName(f.weatherId, true)}" class="w-4 h-4 text-cyan-300 mx-auto my-1"></i>
+          <div class="text-[10px] font-bold text-white">${f.tempMin ?? '--'}°/${f.tempMax ?? '--'}°</div>
+          <div class="text-[9px] text-sky-300/80">${f.rainProb !== null && f.rainProb !== undefined ? f.rainProb + '% mưa' : ''}</div>
+        </button>
+      `).join('');
+      if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+      fRow.querySelectorAll('button[data-fx-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const fxId = Number(btn.dataset.fxId) || 800;
+          const fxTemp = Number(btn.dataset.fxTemp);
+          if (typeof startWeatherFx === 'function') startWeatherFx(fxId, true, fxTemp);
+          if (descEl) descEl.textContent = `${btn.dataset.fxDay}: ${btn.dataset.fxDesc}`;
+          if (heroIcon) {
+            heroIcon.innerHTML = `<i data-lucide="${getWeatherLucideName(fxId, true)}" class="w-10 h-10"></i>`;
+            if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+          }
+        });
+      });
+    } else {
+      fWrap.classList.add('hidden');
+      fRow.innerHTML = '';
+    }
   }
 }
 
@@ -658,6 +690,25 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnWeatherClose = document.getElementById('btnWeatherClose');
   const btnWeatherRefresh = document.getElementById('btnWeatherRefresh');
   if (btnWeatherClose) btnWeatherClose.addEventListener('click', () => stopWeatherMode());
+  const heroIconBtn = document.getElementById('weatherHeroIcon');
+  if (heroIconBtn) {
+    const previewList = [
+      { id: 211, isDay: true, temp: 24, label: 'Xem thử: Sấm chớp & mưa giông' },
+      { id: 501, isDay: true, temp: 22, label: 'Xem thử: Mưa rào' },
+      { id: 800, isDay: true, temp: 30, label: 'Xem thử: Nắng đẹp' },
+      { id: 803, isDay: true, temp: 12, label: 'Xem thử: Trời lạnh sương giá' },
+      { id: 800, isDay: false, temp: 22, label: 'Xem thử: Đêm quang sao' }
+    ];
+    let pIdx = 0;
+    heroIconBtn.addEventListener('click', () => {
+      const fx = previewList[pIdx++ % previewList.length];
+      if (typeof startWeatherFx === 'function') startWeatherFx(fx.id, fx.isDay, fx.temp);
+      const dEl = document.getElementById('weatherDescLine');
+      if (dEl) dEl.textContent = fx.label;
+      heroIconBtn.innerHTML = `<i data-lucide="${getWeatherLucideName(fx.id, fx.isDay)}" class="w-10 h-10"></i>`;
+      if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+    });
+  }
   if (btnWeatherRefresh) {
     btnWeatherRefresh.addEventListener('click', async () => {
       if (typeof requestGeoAndWeather === 'function') {
@@ -921,6 +972,20 @@ document.addEventListener('DOMContentLoaded', () => {
     state.voiceURI = selVoice.value;
     state.voiceRate = Number(rngRate.value);
     state.voicePitch = Number(rngPitch.value);
+    const svProv = document.getElementById('selectTtsProvider');
+    if (svProv) state.ttsProvider = svProv.value;
+    const svAzV = document.getElementById('selectAzureVoice');
+    if (svAzV) { state.azureSpeechVoice = svAzV.value; state.edgeTtsVoice = svAzV.value; }
+    const svGoV = document.getElementById('selectGoogleTtsVoice');
+    if (svGoV) state.googleTtsVoice = svGoV.value;
+    const svAzK = document.getElementById('inputAzureSpeechKey');
+    if (svAzK) state.azureSpeechKey = svAzK.value.trim();
+    const svAzR = document.getElementById('inputAzureSpeechRegion');
+    if (svAzR) state.azureSpeechRegion = svAzR.value.trim() || 'southeastasia';
+    const svGoK = document.getElementById('inputGoogleTtsKey');
+    if (svGoK) state.googleTtsKey = svGoK.value.trim();
+    const svEdge = document.getElementById('inputEdgeTtsUrl');
+    if (svEdge) state.edgeTtsUrl = svEdge.value.trim();
     state.elevenApiKey = inpElevenKey.value.trim();
     state.elevenVoiceId = inpElevenVoice.value.trim() || 'EXAVITQu4vr4xnSDxMaL';
     state.elevenModel = selElevenModel.value;
@@ -988,6 +1053,20 @@ document.addEventListener('DOMContentLoaded', () => {
     inpElevenVoice.value = state.elevenVoiceId || 'EXAVITQu4vr4xnSDxMaL';
     const togAutoVoice = document.getElementById('toggleElevenAutoVoice');
     if (togAutoVoice) togAutoVoice.checked = state.elevenAutoSwitchVoice !== false;
+    const elTtsProv = document.getElementById('selectTtsProvider');
+    if (elTtsProv) elTtsProv.value = state.ttsProvider || 'auto';
+    const elAzVoice = document.getElementById('selectAzureVoice');
+    if (elAzVoice) elAzVoice.value = state.azureSpeechVoice || 'vi-VN-HoaiMyNeural';
+    const elGoVoice = document.getElementById('selectGoogleTtsVoice');
+    if (elGoVoice) elGoVoice.value = state.googleTtsVoice || 'vi-VN-Neural2-A';
+    const elAzKey = document.getElementById('inputAzureSpeechKey');
+    if (elAzKey) elAzKey.value = state.azureSpeechKey || '';
+    const elAzReg = document.getElementById('inputAzureSpeechRegion');
+    if (elAzReg) elAzReg.value = state.azureSpeechRegion || 'southeastasia';
+    const elGoKey = document.getElementById('inputGoogleTtsKey');
+    if (elGoKey) elGoKey.value = state.googleTtsKey || '';
+    const elEdgeUrl = document.getElementById('inputEdgeTtsUrl');
+    if (elEdgeUrl) elEdgeUrl.value = state.edgeTtsUrl || '/api/edge-tts';
     if (typeof populateElevenVoiceDropdowns === 'function') populateElevenVoiceDropdowns();
     selElevenModel.value = state.elevenModel || 'eleven_flash_v2_5';
     inpSupaUrl.value = state.supabaseUrl || '';
@@ -1024,6 +1103,13 @@ document.addEventListener('DOMContentLoaded', () => {
       voiceURI: selVoice.value,
       voiceRate: Number(rngRate.value),
       voicePitch: Number(rngPitch.value),
+      ttsProvider: (document.getElementById('selectTtsProvider') ? document.getElementById('selectTtsProvider').value : (state.ttsProvider || 'auto')),
+      edgeTtsUrl: (document.getElementById('inputEdgeTtsUrl') ? document.getElementById('inputEdgeTtsUrl').value.trim() : (state.edgeTtsUrl || '/api/edge-tts')),
+      azureSpeechKey: (document.getElementById('inputAzureSpeechKey') ? document.getElementById('inputAzureSpeechKey').value.trim() : (state.azureSpeechKey || '')),
+      azureSpeechRegion: (document.getElementById('inputAzureSpeechRegion') ? document.getElementById('inputAzureSpeechRegion').value.trim() : (state.azureSpeechRegion || 'southeastasia')),
+      azureSpeechVoice: (document.getElementById('selectAzureVoice') ? document.getElementById('selectAzureVoice').value : (state.azureSpeechVoice || 'vi-VN-HoaiMyNeural')),
+      googleTtsKey: (document.getElementById('inputGoogleTtsKey') ? document.getElementById('inputGoogleTtsKey').value.trim() : (state.googleTtsKey || '')),
+      googleTtsVoice: (document.getElementById('selectGoogleTtsVoice') ? document.getElementById('selectGoogleTtsVoice').value : (state.googleTtsVoice || 'vi-VN-Neural2-A')),
       elevenApiKey: inpElevenKey.value.trim(),
       elevenVoiceId: inpElevenVoice.value.trim() || 'EXAVITQu4vr4xnSDxMaL',
       elevenModel: selElevenModel.value,
@@ -1083,6 +1169,13 @@ document.addEventListener('DOMContentLoaded', () => {
         voiceURI: parsed.voiceURI || '',
         voiceRate: Number(parsed.voiceRate) || 0.96,
         voicePitch: Number(parsed.voicePitch) || 1.03,
+        ttsProvider: parsed.ttsProvider || state.ttsProvider || 'auto',
+        edgeTtsUrl: parsed.edgeTtsUrl !== undefined ? String(parsed.edgeTtsUrl).trim() : (state.edgeTtsUrl || '/api/edge-tts'),
+        azureSpeechKey: parsed.azureSpeechKey !== undefined ? String(parsed.azureSpeechKey).trim() : (state.azureSpeechKey || ''),
+        azureSpeechRegion: parsed.azureSpeechRegion || state.azureSpeechRegion || 'southeastasia',
+        azureSpeechVoice: parsed.azureSpeechVoice || state.azureSpeechVoice || 'vi-VN-HoaiMyNeural',
+        googleTtsKey: parsed.googleTtsKey !== undefined ? String(parsed.googleTtsKey).trim() : (state.googleTtsKey || ''),
+        googleTtsVoice: parsed.googleTtsVoice || state.googleTtsVoice || 'vi-VN-Neural2-A',
         elevenApiKey: parsed.elevenApiKey || '',
         elevenVoiceId: parsed.elevenVoiceId || 'EXAVITQu4vr4xnSDxMaL',
         elevenModel: parsed.elevenModel || 'eleven_flash_v2_5',

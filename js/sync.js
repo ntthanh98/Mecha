@@ -1,4 +1,4 @@
-// @version v2026.12.19-weather-fx | @updated 2026-12-19 02:01+07
+// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
 // Đồng bộ đám mây hai chiều qua Supabase REST API (không cần backend trung gian)
 const SUPABASE_TABLE = 'an_sync_profiles';
 const SUPABASE_SETUP_SQL = `create table if not exists an_sync_profiles (

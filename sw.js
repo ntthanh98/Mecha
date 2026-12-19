@@ -1,6 +1,6 @@
-// @version v2026.12.19-weather-fx | @updated 2026-12-19 02:01+07
+// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
 // Service Worker cho PWA An AI (tối ưu iPhone & Desktop: luôn ưu tiên bản mới nhất khi có mạng)
-const CACHE_NAME = 'an-ai-pwa-v20261219g';
+const CACHE_NAME = 'an-ai-pwa-v20261219i';
 const APP_SHELL = [
   './',
   './index.html',

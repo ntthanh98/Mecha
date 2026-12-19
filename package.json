@@ -1,0 +1,9 @@
+{
+  "name": "an-ai-companion",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "dependencies": {
+    "msedge-tts": "^2.1.1"
+  }
+}

@@ -1,4 +1,4 @@
-// @version v2026.12.19-weather-fx | @updated 2026-12-19 02:01+07
+// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -177,17 +177,84 @@ async function resolveShortGeoLabel(geo) {
   }
 }
 
+
+function wmoToWeatherId(code) {
+  const c = Number(code) || 0;
+  if (c === 0) return 800;
+  if (c === 1 || c === 2) return 802;
+  if (c === 3) return 804;
+  if (c === 45 || c === 48) return 741;
+  if (c >= 51 && c <= 57) return 300;
+  if ((c >= 61 && c <= 67) || (c >= 80 && c <= 82)) return 501;
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return 601;
+  if (c >= 95) return 211;
+  return 802;
+}
+
+function wmoToViDesc(code) {
+  const c = Number(code) || 0;
+  if (c === 0) return 'trời quang, nắng đẹp';
+  if (c === 1) return 'ít mây';
+  if (c === 2) return 'mây rải rác';
+  if (c === 3) return 'nhiều mây';
+  if (c === 45 || c === 48) return 'có sương mù';
+  if (c >= 51 && c <= 57) return 'mưa phùn nhẹ';
+  if (c >= 61 && c <= 65) return 'có mưa';
+  if (c >= 66 && c <= 67) return 'mưa lạnh';
+  if (c >= 71 && c <= 77) return 'có tuyết';
+  if (c >= 80 && c <= 82) return 'mưa rào';
+  if (c >= 95) return 'mưa giông, sấm chớp';
+  return 'mây thay đổi';
+}
+
+async function fetchOpenMeteo7DayForecast(geo) {
+  if (!geo) return [];
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${geo.lat}&longitude=${geo.lon}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=7`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const data = await res.json();
+    const d = data && data.daily;
+    if (!d || !Array.isArray(d.time)) return [];
+    return d.time.map((dateStr, idx) => {
+      const code = d.weather_code ? d.weather_code[idx] : 2;
+      const max = d.temperature_2m_max ? Math.round(d.temperature_2m_max[idx]) : null;
+      const min = d.temperature_2m_min ? Math.round(d.temperature_2m_min[idx]) : null;
+      const rainProb = d.precipitation_probability_max ? d.precipitation_probability_max[idx] : null;
+      const dt = new Date(dateStr + 'T00:00:00');
+      const dayLabel = idx === 0 ? 'Hôm nay'
+        : (idx === 1 ? 'Mai'
+          : dt.toLocaleDateString('vi-VN', { weekday: 'short' }));
+      return {
+        date: dateStr,
+        dayLabel,
+        weatherId: wmoToWeatherId(code),
+        description: wmoToViDesc(code),
+        tempMax: max,
+        tempMin: min,
+        rainProb
+      };
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
 async function requestGeoAndWeather() {
   const geo = await getBrowserCoords(true);
   const targetGeo = geo || currentGeo;
-  const [w, geoLabel] = await Promise.all([
+  const [w, geoLabel, forecast] = await Promise.all([
     fetchOpenWeatherByCoordsOrCity(targetGeo),
-    targetGeo ? resolveShortGeoLabel(targetGeo) : Promise.resolve(null)
+    targetGeo ? resolveShortGeoLabel(targetGeo) : Promise.resolve(null),
+    targetGeo ? fetchOpenMeteo7DayForecast(targetGeo) : Promise.resolve([])
   ]);
   if (w && !w.error) {
     if (geoLabel) {
       w.city = geoLabel;
       currentAddress = geoLabel;
+    }
+    if (Array.isArray(forecast) && forecast.length > 0) {
+      w.forecast = forecast;
     }
     currentWeather = w;
   }
@@ -1203,8 +1270,21 @@ async function buildReply(userText, calledName, imageAttachment = null) {
     const w = await requestGeoAndWeather();
     if (w && !w.error && w.temp !== null) {
       if (typeof openWeatherMode === 'function') openWeatherMode(w);
+      let spokenWeather = `Hiện tại ở ${w.city} đang khoảng ${Math.round(w.temp)} độ C, trời ${w.description}, độ ẩm ${w.humidity} phần trăm.`;
+      if (Array.isArray(w.forecast) && w.forecast.length > 1) {
+        if (/ngày\s*kia|mốt/i.test(lower) && w.forecast[2]) {
+          const f = w.forecast[2];
+          spokenWeather = `Dự báo ngày kia ở ${w.city}: trời ${f.description}, từ ${f.tempMin} đến ${f.tempMax} độ C, khả năng mưa ${f.rainProb ?? 0} phần trăm.`;
+        } else if (/ngày\s*mai|\bmai\b/i.test(lower) && w.forecast[1]) {
+          const f = w.forecast[1];
+          spokenWeather = `Dự báo ngày mai ở ${w.city}: trời ${f.description}, từ ${f.tempMin} đến ${f.tempMax} độ C, khả năng mưa ${f.rainProb ?? 0} phần trăm.`;
+        } else if (/tuần|7\s*ngày|dự\s*báo/i.test(lower)) {
+          const brief = w.forecast.slice(0, 5).map((f) => `${f.dayLabel} ${f.tempMin}–${f.tempMax}°C (${f.description})`).join(', ');
+          spokenWeather = `Dự báo vài ngày tới ở ${w.city}: ${brief}.`;
+        }
+      }
       const replyObj = await maybeReadWithLive({
-        text: `Hiện tại ở ${w.city} đang khoảng ${Math.round(w.temp)} độ C, trời ${w.description}, độ ẩm ${w.humidity} phần trăm.`,
+        text: spokenWeather,
         routeTag: 'Thời tiết'
       });
       replyObj.weatherData = w;

@@ -1,4 +1,4 @@
-// @version v2026.12.19-weather-fx | @updated 2026-12-19 02:01+07
+// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
 // Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
 
 ttsAudio.playsInline = true;
@@ -375,8 +375,10 @@ async function fetchElevenLabsVoices(keyOverride = '') {
     const data = await res.json();
     const list = (data && Array.isArray(data.voices) ? data.voices : []).map((v) => {
       const labels = v.labels || {};
-      const meta = [labels.gender, labels.accent || labels.language, labels.description].filter(Boolean).slice(0, 2).join(', ');
-      return { id: v.voice_id, name: v.name || v.voice_id, label: meta };
+      const cat = String(v.category || '').toLowerCase();
+      const tierTag = cat === 'premade' ? 'Free API' : (cat === 'cloned' || cat === 'generated' ? 'Của bạn' : 'Library · Pro');
+      const meta = [tierTag, labels.gender, labels.accent || labels.language].filter(Boolean).slice(0, 2).join(' · ');
+      return { id: v.voice_id, name: v.name || v.voice_id, label: meta, category: cat };
     });
     state.elevenVoicesCache = list;
     saveState();
@@ -415,6 +417,124 @@ async function previewElevenVoice(voiceId) {
   }
 }
 
+
+async function playAudioBlobWithLifecycle(blob, clean, opts = {}) {
+  currentAudioUrl = URL.createObjectURL(blob);
+  ttsAudio.src = currentAudioUrl;
+
+  let finished = false;
+  const finishAudio = () => {
+    if (finished) return;
+    finished = true;
+    clearTimeout(window._speakSafetyTimer);
+    if (currentAudioUrl) {
+      URL.revokeObjectURL(currentAudioUrl);
+      currentAudioUrl = null;
+    }
+    stopStoryBgm();
+    isAiSpeaking = false;
+    setVisualMode(isMicActive ? 'listening' : 'idle');
+    resumeRecognitionAfterSpeech(480);
+  };
+  ttsAudio.onended = finishAudio;
+  ttsAudio.onerror = finishAudio;
+  clearTimeout(window._speakSafetyTimer);
+  window._speakSafetyTimer = setTimeout(finishAudio, Math.max(12000, clean.length * 165));
+  try {
+    if (typeof navigator !== 'undefined' && 'mediaSession' in navigator && typeof MediaMetadata === 'function') {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: opts.expressive ? 'Đang kể chuyện' : `${state.aiName} đang trả lời`,
+        artist: state.aiName || 'An AI',
+        album: 'Trợ lý giọng nói'
+      });
+      navigator.mediaSession.setActionHandler('play', () => { ttsAudio.play().catch(() => {}); });
+      navigator.mediaSession.setActionHandler('pause', () => { ttsAudio.pause(); });
+      navigator.mediaSession.setActionHandler('stop', () => { stopAllSpeech(); });
+    }
+  } catch (e) {}
+  await ttsAudio.play();
+}
+
+async function speakWithEdgeProxy(clean, opts = {}) {
+  const url = (state.edgeTtsUrl || '').trim();
+  if (!url) return false;
+  const voice = (state.edgeTtsVoice || state.azureSpeechVoice || 'vi-VN-HoaiMyNeural').trim();
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: clean, voice })
+    });
+    if (!res.ok) return false;
+    const blob = await res.blob();
+    if (!blob || blob.size === 0) return false;
+    await playAudioBlobWithLifecycle(blob, clean, opts);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function speakWithAzureSpeech(clean, opts = {}) {
+  const key = (state.azureSpeechKey || '').trim();
+  const region = (state.azureSpeechRegion || 'southeastasia').trim();
+  if (!key || !region) return false;
+  const voice = (state.azureSpeechVoice || 'vi-VN-HoaiMyNeural').trim();
+  const safeText = clean.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const ssml = `<speak version='1.0' xml:lang='vi-VN'><voice name='${voice}'>${safeText}</voice></speak>`;
+  try {
+    const res = await fetch(`https://${encodeURIComponent(region)}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+      method: 'POST',
+      headers: {
+        'Ocp-Apim-Subscription-Key': key,
+        'Content-Type': 'application/ssml+xml',
+        'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3'
+      },
+      body: ssml
+    });
+    if (!res.ok) {
+      showToast(`Azure TTS lỗi (${res.status}), đang chuyển giọng dự phòng.`);
+      return false;
+    }
+    const blob = await res.blob();
+    await playAudioBlobWithLifecycle(blob, clean, opts);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+async function speakWithGoogleCloudTts(clean, opts = {}) {
+  const key = (state.googleTtsKey || '').trim();
+  if (!key) return false;
+  const voiceName = (state.googleTtsVoice || 'vi-VN-Neural2-A').trim();
+  try {
+    const res = await fetch(`https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(key)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        input: { text: clean },
+        voice: { languageCode: 'vi-VN', name: voiceName },
+        audioConfig: { audioEncoding: 'MP3', speakingRate: Number(state.voiceRate) || 0.98 }
+      })
+    });
+    if (!res.ok) {
+      showToast(`Google TTS lỗi (${res.status}), đang chuyển giọng dự phòng.`);
+      return false;
+    }
+    const data = await res.json();
+    if (!data || !data.audioContent) return false;
+    const bin = atob(data.audioContent);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const blob = new Blob([bytes], { type: 'audio/mpeg' });
+    await playAudioBlobWithLifecycle(blob, clean, opts);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 async function speakText(text, opts = {}) {
   try {
     const clean = text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/[\u{1F300}-\u{1FAFF}]/gu, '').trim();
@@ -428,15 +548,29 @@ async function speakText(text, opts = {}) {
       playElevenSoundEffect(opts.sfxPrompt, typeof opts.sfxVolume === 'number' ? opts.sfxVolume : 0.28);
     }
 
-    const elevenKey = (state.elevenApiKey || '').trim();
-    if (elevenKey) {
+    const provider = opts.voiceIdOverride ? 'elevenlabs' : (state.ttsProvider || 'auto');
+    const tryOrder = provider === 'auto'
+      ? ['edge', 'azure', 'google', 'elevenlabs']
+      : (provider === 'browser' ? [] : [provider]);
+
+    if (tryOrder.length > 0) {
+      isAiSpeaking = true;
+      setVisualMode('speaking');
+    }
+
+    for (const pName of tryOrder) {
+      if (pName === 'edge' && (state.edgeTtsUrl || '').trim()) {
+        if (await speakWithEdgeProxy(clean, opts)) return;
+      } else if (pName === 'azure' && (state.azureSpeechKey || '').trim()) {
+        if (await speakWithAzureSpeech(clean, opts)) return;
+      } else if (pName === 'google' && (state.googleTtsKey || '').trim()) {
+        if (await speakWithGoogleCloudTts(clean, opts)) return;
+      } else if (pName === 'elevenlabs' && (state.elevenApiKey || '').trim()) {
+        const elevenOk = await (async () => {
       const voiceId = (opts.voiceIdOverride || resolveElevenVoiceForContext(opts)).trim();
       const modelId = (!state.elevenModel || state.elevenModel === 'eleven_multilingual_v2')
         ? 'eleven_flash_v2_5'
         : state.elevenModel;
-      isAiSpeaking = true;
-      setVisualMode('speaking');
-
       try {
         const supportsLangCode = modelId === 'eleven_flash_v2_5' || modelId === 'eleven_turbo_v2_5' || modelId === 'eleven_v3' || modelId === 'eleven_v4';
         const callElevenTts = (vId, useLang = supportsLangCode) => {
@@ -465,14 +599,15 @@ async function speakText(text, opts = {}) {
         if (!res.ok && supportsLangCode && (res.status === 400 || res.status === 422)) {
           res = await callElevenTts(voiceId, false);
         }
-        if (!res.ok && (res.status === 400 || res.status === 404 || res.status === 422)) {
+        if (!res.ok && (res.status === 400 || res.status === 402 || res.status === 404 || res.status === 422)) {
           try {
             const vRes = await fetch('https://api.elevenlabs.io/v1/voices', {
               headers: { 'xi-api-key': elevenKey }
             });
             if (vRes.ok) {
               const vData = await vRes.json();
-              const firstVoice = vData && Array.isArray(vData.voices) && vData.voices[0];
+              const voicesArr = (vData && Array.isArray(vData.voices)) ? vData.voices : [];
+              const firstVoice = voicesArr.find((v) => v && v.category === 'premade') || voicesArr[0];
               if (firstVoice && firstVoice.voice_id && firstVoice.voice_id !== voiceId) {
                 res = await callElevenTts(firstVoice.voice_id);
               }
@@ -516,7 +651,7 @@ async function speakText(text, opts = {}) {
             }
           } catch (e) {}
           await ttsAudio.play();
-          return;
+          return true;
         }
         let elevenDetail = '';
         try {
@@ -525,8 +660,13 @@ async function speakText(text, opts = {}) {
           elevenDetail = typeof d === 'string' ? d : (d && (d.message || d.status)) || '';
         } catch (e) {}
         showToast(elevenDetail ? `ElevenLabs (${res.status}): ${elevenDetail.slice(0, 70)}` : `ElevenLabs lỗi (${res.status}), chuyển sang giọng máy.`);
+        return false;
       } catch (e) {
         showToast('Không phát được ElevenLabs, chuyển sang giọng máy.');
+        return false;
+      }
+        })();
+        if (elevenOk) return;
       }
     }
 

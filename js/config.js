@@ -1,4 +1,4 @@
-// @version v2026.12.19-weather-fx | @updated 2026-12-19 02:01+07
+// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';
@@ -19,6 +19,14 @@ const DEFAULT_STATE = {
   voiceURI: '',
   voiceRate: 0.96,
   voicePitch: 1.03,
+  ttsProvider: 'auto',
+  edgeTtsUrl: '/api/edge-tts',
+  edgeTtsVoice: 'vi-VN-HoaiMyNeural',
+  azureSpeechKey: '',
+  azureSpeechRegion: 'southeastasia',
+  azureSpeechVoice: 'vi-VN-HoaiMyNeural',
+  googleTtsKey: '',
+  googleTtsVoice: 'vi-VN-Neural2-A',
   elevenApiKey: '',
   elevenVoiceId: 'EXAVITQu4vr4xnSDxMaL',
   elevenModel: 'eleven_flash_v2_5',

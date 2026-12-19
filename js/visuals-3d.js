@@ -1,4 +1,4 @@
-// @version v2026.12.19-weather-fx | @updated 2026-12-19 02:01+07
+// @version v2026.12.19-ultimate | @updated 2026-12-19 09:09+07
 // Lõi đồ họa 3D Three.js và sóng âm thanh
 
 function setVisualMode(mode, customText) {
@@ -417,7 +417,7 @@ function startWeatherFx(weatherId, isDay, tempC = null) {
         y: (kind === 'fog' ? 0.25 : 0.1) * h + Math.random() * h * 0.55,
         r: 55 + Math.random() * 55,
         speed: 0.18 + Math.random() * 0.28,
-        alpha: kind === 'fog' ? 0.11 : 0.08
+        alpha: kind === 'fog' ? 0.22 : 0.16
       });
     }
   } else if (kind === 'clear-night') {
