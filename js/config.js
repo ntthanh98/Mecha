@@ -1,4 +1,4 @@
-// @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07
+// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';
@@ -43,7 +43,8 @@ const DEFAULT_STATE = {
   logs: [],
   messages: [],
   storyIndex: 0,
-  jokeIndex: 0
+  jokeIndex: 0,
+  reader: { title: '', text: '', chunkIndex: 0, sleepMinutes: 0 }
 };
 
 const PERSONALITY_LABELS = {

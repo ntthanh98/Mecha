@@ -1,6 +1,6 @@
-// @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07
+// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
 // Service Worker cho PWA An AI (tối ưu iPhone & Desktop: luôn ưu tiên bản mới nhất khi có mạng)
-const CACHE_NAME = 'an-ai-pwa-v20261220b';
+const CACHE_NAME = 'an-ai-pwa-v20261220e';
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,7 +10,6 @@ const APP_SHELL = [
   './assets/icon-192.png',
   './assets/icon-512.png',
   './assets/ai-logo.png',
-  './assets/dj-player.png',
   './js/config.js',
   './js/sync.js',
   './js/visuals-3d.js',

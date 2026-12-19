@@ -1,4 +1,4 @@
-// @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07
+// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -430,7 +430,7 @@ function classifyInputIntent(userText) {
     if (/(?:\s)(?:dừng\s+nhạc|tắt\s+nhạc|ngừng\s+nhạc|ngừng\s+phát\s+nhạc|tắt\s+bài\s+hát|stop\s+music)(?=[\s.,?!;:]|$)/i.test(pad)) {
       return 'music_stop';
     }
-    if (/(?:\s)(?:mở\s+bài|phát\s+bài|phát\s+nhạc|nghe\s+bài|nghe\s+nhạc|bật\s+bài|bật\s+nhạc|mở\s+nhạc)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    if (/(?:\s)(?:(?:mở|phát|bật|nghe|cho\s+nghe|tìm|hát)\s+(?:giúp\s+|hộ\s+|cho\s+)?(?:mình\s+|tôi\s+|anh\s+|em\s+|bạn\s+|ta\s+)?(?:một\s+|1\s+)?(?:bài\s+hát|bài\s+nhạc|ca\s+khúc|bài|nhạc|mv)|nghe\s+thử\s+bài)(?=[\s.,?!;:]|$)/i.test(pad)) {
       return 'music';
     }
   }
@@ -1052,23 +1052,79 @@ async function searchYouTubeViaPublicApi(cleanQuery) {
   return null;
 }
 
-async function searchYouTubeMusic(userText) {
-  const cleanQuery = (userText || '')
-    .replace(/^(?:cam|an)?\s*(?:ơi)?[,\s]*(?:hãy\s+)?(?:mở|phát|nghe|bật|tìm)\s+(?:giúp\s+|cho\s+)?(?:bài\s+hát|bài|nhạc)?\s*/i, '')
-    .replace(/\s+(?:trên|qua|ở)\s+(?:youtube\s*music|youtube|ytb)$/i, '')
-    .trim() || userText.trim();
 
-  // 1. Direct YouTube Data API v3 (0 Gemini quota)
+function cleanMusicQuery(userText) {
+  const aiName = String((state && state.aiName) || 'An').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  let q = String(userText || '').trim();
+  q = q.replace(new RegExp(`^(?:${aiName}|cam|an)\\s*(?:ơi|à|nhé|nha)?[,\\s]*`, 'i'), '');
+  q = q.replace(/^(?:hãy\s+|làm\s+ơn\s+|thử\s+)?(?:mở|phát|nghe|cho\s+nghe|bật|tìm|hát)\s+/i, '');
+  q = q.replace(/^(?:giúp|hộ|cho)\s+(?:mình|tôi|anh|em|bạn|ta)\s+/i, '');
+  q = q.replace(/^(?:mình|tôi|anh|em|bạn|ta)\s+(?:nghe\s+)?/i, '');
+  q = q.replace(/^(?:một|1)\s+/i, '');
+  q = q.replace(/^(?:bài\s+hát|bài\s+nhạc|ca\s+khúc|nhạc|bài|mv)\s+/i, '');
+  q = q.replace(/\s+(?:trên|qua|ở)\s+(?:youtube\s*music|youtube|ytb|mạng)$/i, '');
+  q = q.replace(/\s+(?:đi\s+bạn|đi\s+nhé|đi\s+nha|nhé|nha|với|đi|luôn|ngay|giúp\s+mình|giúp\s+tôi|cho\s+mình|cho\s+tôi|hộ\s+mình|hộ\s+tôi)[.!?]*$/i, '');
+  q = q.replace(/[.!?]+$/g, '').replace(/\s+/g, ' ').trim();
+  return q || String(userText || '').trim();
+}
+
+function scoreYouTubeCandidate(item, cleanQuery) {
+  const snip = (item && item.snippet) || {};
+  const title = String(snip.title || '');
+  const channel = String(snip.channelTitle || '');
+  const tPlain = stripViTones(`${title} ${channel}`);
+  const qPlain = stripViTones(cleanQuery);
+  const titlePlain = stripViTones(title);
+  const tokens = qPlain.split(/\s+/).filter((w) => w.length >= 2);
+  let score = 0;
+
+  if (titlePlain.includes(qPlain)) score += 60;
+  let matched = 0;
+  for (const tk of tokens) {
+    if (titlePlain.includes(tk)) { score += 14; matched++; }
+    else if (tPlain.includes(tk)) { score += 6; matched++; }
+  }
+  if (tokens.length > 0 && matched === tokens.length) score += 24;
+
+  // Prefer official audio/MV/lyric versions
+  if (/official\s*(mv|music\s*video|audio|lyric)/i.test(title)) score += 18;
+  else if (/\b(lyric|lyrics|audio|mv|music\s*video|topic)\b/i.test(`${title} ${channel}`)) score += 8;
+
+  // Penalize non-song clutter unless user explicitly asked for it
+  const penalties = [
+    ['karaoke', /karaoke|beat|instrumental|nhạc\s*nền/i],
+    ['reaction', /reaction|phản\s*ứng|review/i],
+    ['hướng dẫn', /hướng\s*dẫn|tutorial|hợp\s*âm|guitar\s*lesson|cover\s*hướng/i],
+    ['remix', /\bremix\b|\bslowed\b|\bsped\s*up\b|\bnightcore\b/i],
+    ['shorts', /\bshorts?\b|tiktok|biên\s*tập|tổng\s*hợp/i]
+  ];
+  for (const [kw, rx] of penalties) {
+    if (rx.test(title) && !rx.test(cleanQuery) && !qPlain.includes(stripViTones(kw))) {
+      score -= 32;
+    }
+  }
+  return score;
+}
+
+async function searchYouTubeMusic(userText) {
+  const cleanQuery = cleanMusicQuery(userText);
+
+  // 1. Direct YouTube Data API v3 with multi-candidate relevance scoring (0 Gemini quota)
   const ytKey = (state.youtubeApiKey || '').trim();
   if (ytKey) {
     try {
-      const apiUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&maxResults=1&q=${encodeURIComponent(cleanQuery)}&key=${encodeURIComponent(ytKey)}`;
+      const searchQ = /bài|nhạc|mv|audio|lyric|remix|cover|acoustic|live|karaoke/i.test(cleanQuery)
+        ? cleanQuery
+        : `${cleanQuery} official audio`;
+      const apiUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&relevanceLanguage=vi&q=${encodeURIComponent(searchQ)}&key=${encodeURIComponent(ytKey)}`;
       const res = await fetch(apiUrl);
       if (res.ok) {
         const data = await res.json();
-        const item = data.items && data.items[0];
-        const videoId = item && item.id && item.id.videoId;
-        if (videoId) {
+        const items = (data && Array.isArray(data.items) ? data.items : []).filter((it) => it && it.id && it.id.videoId);
+        if (items.length > 0) {
+          items.sort((a, b) => scoreYouTubeCandidate(b, cleanQuery) - scoreYouTubeCandidate(a, cleanQuery));
+          const item = items[0];
+          const videoId = item.id.videoId;
           const snip = item.snippet || {};
           const thumb = (snip.thumbnails && (snip.thumbnails.high || snip.thumbnails.medium || snip.thumbnails.default) || {}).url
             || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;

@@ -1,4 +1,4 @@
-// @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07
+// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
 // Đồng bộ đám mây hai chiều qua Supabase REST API (không cần backend trung gian)
 const SUPABASE_TABLE = 'an_sync_profiles';
 const SUPABASE_SETUP_SQL = `create table if not exists an_sync_profiles (

@@ -1,4 +1,4 @@
-<!-- @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07 -->
+<!-- @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07 -->
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -9,16 +9,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="An AI" />
   <meta name="theme-color" content="#030712" />
-  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261220b" />
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261220b" />
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261220b" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261220b" />
+  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261220e" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261220e" />
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261220e" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261220e" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=20261220b" />
+  <link rel="stylesheet" href="css/style.css?v=20261220e" />
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none">
 
@@ -50,6 +50,14 @@
     </button>
 
     <div class="flex items-center gap-2 shrink-0">
+      <button
+        id="btnOpenReader"
+        type="button"
+        title="Đọc sách / Truyện dài & Hẹn giờ ngủ"
+        class="p-2 rounded-xl border border-teal-400/25 bg-slate-900/50 text-teal-200 hover:bg-teal-950/40 hover:border-teal-300/60 transition"
+      >
+        <i data-lucide="book-open" class="w-5 h-5"></i>
+      </button>
       <button
         id="btnMorningBrief"
         type="button"
@@ -805,16 +813,89 @@
     </div>
   </div>
 
+  <!-- Audiobook / Long Story Reader Modal with Sleep Timer -->
+  <div id="readerModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-md max-h-[90dvh] flex flex-col rounded-3xl border border-cyan-400/35 bg-slate-950/95 shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-cyan-500/20 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2">
+          <div class="w-8 h-8 rounded-xl bg-teal-500/15 border border-teal-400/35 flex items-center justify-center text-teal-200">
+            <i data-lucide="book-open" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-cyan-50">Đọc sách &amp; Hẹn giờ ngủ</h3>
+            <p class="text-[10px] text-slate-400">Tự chia đoạn · Nhớ chỗ đọc dở · Đọc nối tiếp</p>
+          </div>
+        </div>
+        <button id="btnCloseReader" type="button" title="Đóng" class="w-8 h-8 rounded-full bg-slate-900 border border-cyan-500/25 text-slate-300 hover:text-cyan-200 flex items-center justify-center transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="p-4 space-y-3 overflow-y-auto sci-scroll flex-1">
+        <div class="flex items-center gap-2">
+          <input id="readerTitleInput" type="text" placeholder="Tên sách hoặc chương..." class="settings-input flex-1 text-xs" />
+          <label for="readerFileInput" class="shrink-0 px-3 py-2 rounded-xl bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 text-xs font-semibold hover:bg-cyan-500/25 cursor-pointer transition">
+            Chọn .txt
+          </label>
+          <input id="readerFileInput" type="file" accept=".txt,text/plain" class="sr-only" />
+        </div>
+
+        <textarea id="readerTextInput" rows="6" placeholder="Dán nội dung chương sách hoặc truyện dài vào đây..." class="settings-input w-full text-xs leading-relaxed resize-none sci-scroll"></textarea>
+
+        <div class="settings-card space-y-2">
+          <div class="flex items-center justify-between text-[11px]">
+            <span id="readerProgressText" class="text-cyan-200 font-semibold">Chưa có nội dung</span>
+            <span id="sleepTimerBadge" class="px-2 py-0.5 rounded-full bg-slate-900 border border-cyan-500/25 text-[10px] text-slate-300">Chưa hẹn giờ</span>
+          </div>
+          <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="readerProgressBar" class="h-full bg-gradient-to-r from-cyan-400 to-teal-300 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <p id="readerCurrentPreview" class="text-[11px] text-slate-300 leading-snug line-clamp-2 italic"></p>
+        </div>
+
+        <div class="flex items-center justify-between gap-2">
+          <label for="selectSleepTimer" class="text-[11px] text-slate-300 flex items-center gap-1.5 shrink-0">
+            <i data-lucide="moon" class="w-3.5 h-3.5 text-cyan-300"></i>
+            <span>Hẹn giờ tắt:</span>
+          </label>
+          <select id="selectSleepTimer" class="settings-input text-xs py-1.5 flex-1">
+            <option value="0">Không hẹn giờ</option>
+            <option value="15">15 phút</option>
+            <option value="30">30 phút</option>
+            <option value="45">45 phút</option>
+            <option value="60">60 phút</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2 pt-1">
+          <button id="btnReaderPrev" type="button" title="Đoạn trước" class="p-2.5 rounded-xl bg-slate-900 border border-cyan-500/25 text-cyan-200 hover:bg-slate-800 transition">
+            <i data-lucide="skip-back" class="w-4 h-4"></i>
+          </button>
+          <button id="btnReaderPlayPause" type="button" class="flex-1 py-2.5 px-3 rounded-xl bg-cyan-500/25 border border-cyan-400/50 text-cyan-50 text-xs font-bold hover:bg-cyan-500/35 transition flex items-center justify-center gap-1.5">
+            <i data-lucide="play" class="w-4 h-4"></i>
+            <span id="readerPlayPauseLabel">Bắt đầu đọc</span>
+          </button>
+          <button id="btnReaderNext" type="button" title="Đoạn tiếp" class="p-2.5 rounded-xl bg-slate-900 border border-cyan-500/25 text-cyan-200 hover:bg-slate-800 transition">
+            <i data-lucide="skip-forward" class="w-4 h-4"></i>
+          </button>
+          <button id="btnReaderReset" type="button" title="Đọc lại từ đầu" class="p-2.5 rounded-xl bg-slate-900 border border-rose-500/25 text-rose-300 hover:bg-rose-950/40 transition">
+            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toastBox" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 border border-cyan-400/40 text-cyan-100 text-xs font-medium px-4 py-2 rounded-full shadow-lg">
     <span id="toastText"></span>
   </div>
 
-  <script defer src="js/config.js?v=20261220b"></script>
-  <script defer src="js/sync.js?v=20261220b"></script>
-  <script defer src="js/visuals-3d.js?v=20261220b"></script>
-  <script defer src="js/audio-speech.js?v=20261220b"></script>
-  <script defer src="js/ai-services.js?v=20261220b"></script>
-  <script defer src="js/app.js?v=20261220b"></script>
+  <script defer src="js/config.js?v=20261220e"></script>
+  <script defer src="js/sync.js?v=20261220e"></script>
+  <script defer src="js/visuals-3d.js?v=20261220e"></script>
+  <script defer src="js/audio-speech.js?v=20261220e"></script>
+  <script defer src="js/ai-services.js?v=20261220e"></script>
+  <script defer src="js/app.js?v=20261220e"></script>
 </body>
 </html>

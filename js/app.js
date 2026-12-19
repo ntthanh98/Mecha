@@ -1,4 +1,4 @@
-// @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07
+// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -249,6 +249,10 @@ let ytAutoplayWatchdog = null;
 
 async function openYouTubeMusicMode(track) {
   if (!track || !track.videoId) return;
+  if (typeof isReaderPlaying !== 'undefined' && isReaderPlaying && typeof stopReaderPlayback === 'function') {
+    stopReaderPlayback();
+  }
+  if (typeof clearReaderSleepTimer === 'function') clearReaderSleepTimer();
   if (typeof stopAllSpeech === 'function') stopAllSpeech();
   if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
   if (typeof setAudioSessionMode === 'function') setAudioSessionMode('playback');
@@ -360,6 +364,10 @@ async function handleSpokenInput(transcript) {
   if (calledName || manualMicMode) isConversationAwake = true;
   if (!isConversationAwake && !calledName && !manualMicMode) return;
 
+  if (typeof isReaderPlaying !== 'undefined' && isReaderPlaying) {
+    if (typeof stopReaderPlayback === 'function') stopReaderPlayback();
+    if (typeof clearReaderSleepTimer === 'function') clearReaderSleepTimer();
+  }
   isProcessingReply = true;
   refreshAwakeTimeout();
   setVisualMode('listening');
@@ -499,6 +507,164 @@ function renderLearnings() {
 function updateUiLabels() {
   document.getElementById('headerAiName').textContent = state.aiName;
   setVisualMode(isAiSpeaking ? 'speaking' : (isMicActive ? 'listening' : 'idle'));
+}
+
+
+// --- Audiobook / Long Story Reader + Sleep Timer ---
+let isReaderPlaying = false;
+let readerChunks = [];
+let readerSleepTimer = null;
+let readerSleepTickTimer = null;
+let readerSleepEndAt = 0;
+
+function splitBookChunks(rawText, maxLen = 520) {
+  const clean = String(rawText || '').replace(/\r\n/g, '\n').replace(/\n{2,}/g, '\n').trim();
+  if (!clean) return [];
+  const paragraphs = clean.split(/\n+/);
+  const chunks = [];
+  for (const para of paragraphs) {
+    const trimmed = para.trim();
+    if (!trimmed) continue;
+    if (trimmed.length <= maxLen) {
+      chunks.push(trimmed);
+      continue;
+    }
+    const sentences = trimmed.match(/[^.!?…]+[.!?…]*\s*/g) || [trimmed];
+    let buf = '';
+    for (const st of sentences) {
+      if ((buf + st).length > maxLen && buf.trim()) {
+        chunks.push(buf.trim());
+        buf = st;
+      } else {
+        buf += st;
+      }
+    }
+    if (buf.trim()) chunks.push(buf.trim());
+  }
+  return chunks;
+}
+
+function getReaderState() {
+  if (!state.reader || typeof state.reader !== 'object') {
+    state.reader = { title: '', text: '', chunkIndex: 0, sleepMinutes: 0 };
+  }
+  return state.reader;
+}
+
+function updateSleepTimerBadge() {
+  const badge = document.getElementById('sleepTimerBadge');
+  if (!badge) return;
+  if (!readerSleepEndAt) {
+    badge.textContent = 'Chưa hẹn giờ';
+    return;
+  }
+  const remainSec = Math.max(0, Math.ceil((readerSleepEndAt - Date.now()) / 1000));
+  const mm = String(Math.floor(remainSec / 60)).padStart(2, '0');
+  const ss = String(remainSec % 60).padStart(2, '0');
+  badge.textContent = `Tắt sau ${mm}:${ss}`;
+}
+
+function clearReaderSleepTimer() {
+  clearTimeout(readerSleepTimer);
+  clearInterval(readerSleepTickTimer);
+  readerSleepTimer = null;
+  readerSleepTickTimer = null;
+  readerSleepEndAt = 0;
+  updateSleepTimerBadge();
+}
+
+function armReaderSleepTimer(minutes) {
+  clearReaderSleepTimer();
+  const mins = Number(minutes) || 0;
+  if (mins <= 0) return;
+  readerSleepEndAt = Date.now() + mins * 60 * 1000;
+  updateSleepTimerBadge();
+  readerSleepTickTimer = setInterval(updateSleepTimerBadge, 1000);
+  readerSleepTimer = setTimeout(() => {
+    stopReaderPlayback();
+    clearReaderSleepTimer();
+    if (typeof showToast === 'function') showToast('Đã đến giờ hẹn — tạm dừng đọc sách. Chúc bạn ngủ ngon!');
+  }, mins * 60 * 1000);
+}
+
+function updateReaderUi() {
+  const rs = getReaderState();
+  const progText = document.getElementById('readerProgressText');
+  const progBar = document.getElementById('readerProgressBar');
+  const preview = document.getElementById('readerCurrentPreview');
+  const btnPlay = document.getElementById('btnReaderPlayPause');
+  const lbl = document.getElementById('readerPlayPauseLabel');
+
+  const total = readerChunks.length;
+  const idx = Math.min(Math.max(0, rs.chunkIndex || 0), Math.max(0, total - 1));
+  if (progText) {
+    if (total === 0) progText.textContent = 'Chưa có nội dung';
+    else progText.textContent = `Đoạn ${idx + 1} / ${total} (${Math.round(((idx + 1) / total) * 100)}%)`;
+  }
+  if (progBar) {
+    progBar.style.width = total > 0 ? `${Math.round(((idx + 1) / total) * 100)}%` : '0%';
+  }
+  if (preview) {
+    preview.textContent = total > 0 ? `“${readerChunks[idx].slice(0, 120)}${readerChunks[idx].length > 120 ? '...' : ''}”` : '';
+  }
+  if (lbl) lbl.textContent = isReaderPlaying ? 'Tạm dừng' : (idx > 0 && idx < total ? 'Nghe tiếp' : 'Bắt đầu đọc');
+  if (btnPlay) {
+    const ic = btnPlay.querySelector('i');
+    if (ic) ic.setAttribute('data-lucide', isReaderPlaying ? 'pause' : 'play');
+    if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+  }
+}
+
+function stopReaderPlayback() {
+  isReaderPlaying = false;
+  if (typeof stopAllSpeech === 'function') stopAllSpeech();
+  updateReaderUi();
+}
+
+function playReaderCurrentChunk() {
+  const rs = getReaderState();
+  if (!readerChunks.length) {
+    readerChunks = splitBookChunks(rs.text);
+  }
+  if (!readerChunks.length) {
+    showToast('Hãy dán nội dung hoặc chọn file .txt trước khi nghe.');
+    isReaderPlaying = false;
+    updateReaderUi();
+    return;
+  }
+  if (rs.chunkIndex >= readerChunks.length) {
+    rs.chunkIndex = 0;
+  }
+  isReaderPlaying = true;
+  if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
+  saveState();
+  updateReaderUi();
+
+  const currentIdx = rs.chunkIndex;
+  const text = readerChunks[currentIdx];
+  speakText(text, {
+    expressive: true,
+    voiceContext: 'story',
+    onComplete: () => {
+      if (!isReaderPlaying) return;
+      rs.chunkIndex = currentIdx + 1;
+      saveState();
+      if (rs.chunkIndex < readerChunks.length) {
+        updateReaderUi();
+        setTimeout(() => {
+          if (isReaderPlaying) playReaderCurrentChunk();
+        }, 280);
+      } else {
+        isReaderPlaying = false;
+        rs.chunkIndex = 0;
+        saveState();
+        clearReaderSleepTimer();
+        updateReaderUi();
+        if (typeof resumeRecognitionAfterSpeech === 'function') resumeRecognitionAfterSpeech(480);
+        showToast('Đã đọc hết nội dung!');
+      }
+    }
+  });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -688,6 +854,116 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnWeatherClose = document.getElementById('btnWeatherClose');
   const btnWeatherRefresh = document.getElementById('btnWeatherRefresh');
   const btnMorningBrief = document.getElementById('btnMorningBrief');
+  const readerModal = document.getElementById('readerModal');
+  const btnOpenReader = document.getElementById('btnOpenReader');
+  const btnCloseReader = document.getElementById('btnCloseReader');
+  const inpReaderTitle = document.getElementById('readerTitleInput');
+  const inpReaderText = document.getElementById('readerTextInput');
+  const inpReaderFile = document.getElementById('readerFileInput');
+  const selSleep = document.getElementById('selectSleepTimer');
+  const btnRPlay = document.getElementById('btnReaderPlayPause');
+  const btnRPrev = document.getElementById('btnReaderPrev');
+  const btnRNext = document.getElementById('btnReaderNext');
+  const btnRReset = document.getElementById('btnReaderReset');
+
+  const syncReaderFromInputs = () => {
+    const rs = getReaderState();
+    const newText = inpReaderText ? inpReaderText.value : '';
+    const textChanged = newText.trim() !== String(rs.text || '').trim();
+    rs.title = inpReaderTitle ? inpReaderTitle.value.trim() : '';
+    rs.text = newText;
+    readerChunks = splitBookChunks(rs.text);
+    if (textChanged) rs.chunkIndex = 0;
+    if (selSleep) rs.sleepMinutes = Number(selSleep.value) || 0;
+    saveState();
+    updateReaderUi();
+  };
+
+  if (btnOpenReader && readerModal) {
+    btnOpenReader.addEventListener('click', () => {
+      const rs = getReaderState();
+      if (inpReaderTitle) inpReaderTitle.value = rs.title || '';
+      if (inpReaderText) inpReaderText.value = rs.text || '';
+      if (selSleep) selSleep.value = String(rs.sleepMinutes || 0);
+      readerChunks = splitBookChunks(rs.text);
+      updateReaderUi();
+      updateSleepTimerBadge();
+      readerModal.classList.remove('hidden');
+    });
+  }
+  if (btnCloseReader && readerModal) {
+    btnCloseReader.addEventListener('click', () => readerModal.classList.add('hidden'));
+  }
+  if (inpReaderText) inpReaderText.addEventListener('input', syncReaderFromInputs);
+  if (inpReaderTitle) inpReaderTitle.addEventListener('input', syncReaderFromInputs);
+  if (inpReaderFile) {
+    inpReaderFile.addEventListener('change', (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (inpReaderTitle && !inpReaderTitle.value.trim()) {
+          inpReaderTitle.value = file.name.replace(/\.txt$/i, '');
+        }
+        if (inpReaderText) inpReaderText.value = String(reader.result || '');
+        syncReaderFromInputs();
+        showToast(`Đã nạp ${readerChunks.length} đoạn từ "${file.name}".`);
+      };
+      reader.readAsText(file, 'utf-8');
+      ev.target.value = '';
+    });
+  }
+  if (selSleep) {
+    selSleep.addEventListener('change', () => {
+      const mins = Number(selSleep.value) || 0;
+      getReaderState().sleepMinutes = mins;
+      saveState();
+      if (isReaderPlaying) armReaderSleepTimer(mins);
+      else updateSleepTimerBadge();
+    });
+  }
+  if (btnRPlay) {
+    btnRPlay.addEventListener('click', () => {
+      if (typeof unlockAudioPlayback === 'function') unlockAudioPlayback();
+      syncReaderFromInputs();
+      if (isReaderPlaying) {
+        stopReaderPlayback();
+      } else {
+        const mins = selSleep ? (Number(selSleep.value) || 0) : 0;
+        if (mins > 0 && !readerSleepEndAt) armReaderSleepTimer(mins);
+        playReaderCurrentChunk();
+      }
+    });
+  }
+  if (btnRPrev) {
+    btnRPrev.addEventListener('click', () => {
+      const rs = getReaderState();
+      rs.chunkIndex = Math.max(0, (rs.chunkIndex || 0) - 1);
+      saveState();
+      if (isReaderPlaying) playReaderCurrentChunk();
+      else updateReaderUi();
+    });
+  }
+  if (btnRNext) {
+    btnRNext.addEventListener('click', () => {
+      const rs = getReaderState();
+      if (!readerChunks.length) readerChunks = splitBookChunks(rs.text);
+      rs.chunkIndex = Math.min(Math.max(0, readerChunks.length - 1), (rs.chunkIndex || 0) + 1);
+      saveState();
+      if (isReaderPlaying) playReaderCurrentChunk();
+      else updateReaderUi();
+    });
+  }
+  if (btnRReset) {
+    btnRReset.addEventListener('click', () => {
+      stopReaderPlayback();
+      clearReaderSleepTimer();
+      getReaderState().chunkIndex = 0;
+      saveState();
+      updateReaderUi();
+      showToast('Đã đưa vị trí đọc về đoạn 1.');
+    });
+  }
   if (btnMorningBrief) {
     btnMorningBrief.addEventListener('click', () => {
       if (typeof unlockAudioPlayback === 'function') unlockAudioPlayback();

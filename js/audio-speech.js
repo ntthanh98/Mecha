@@ -1,4 +1,4 @@
-// @version v2026.12.20-dj-rig | @updated 2026-12-20 01:31+07
+// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
 // Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
 
 ttsAudio.playsInline = true;
@@ -233,6 +233,10 @@ function stopAllSpeech() {
   }
   stopStoryBgm();
   isAiSpeaking = false;
+  if (typeof isReaderPlaying !== 'undefined' && isReaderPlaying) {
+    isReaderPlaying = false;
+    if (typeof updateReaderUi === 'function') updateReaderUi();
+  }
 }
 
 function stopStoryBgm() {
@@ -276,7 +280,7 @@ async function playElevenSoundEffect(promptText, volume = 0.28) {
   }
 }
 
-function speakWithBrowser(clean) {
+function speakWithBrowser(clean, opts = {}) {
   if (typeof window.speechSynthesis === 'undefined') {
     isAiSpeaking = false;
     setVisualMode(isMicActive ? 'listening' : 'idle');
@@ -304,7 +308,11 @@ function speakWithBrowser(clean) {
     stopStoryBgm();
     isAiSpeaking = false;
     setVisualMode(isMicActive ? 'listening' : 'idle');
-    resumeRecognitionAfterSpeech(480);
+    if (typeof opts.onComplete === 'function') {
+      opts.onComplete();
+    } else {
+      resumeRecognitionAfterSpeech(480);
+    }
   };
   u.onend = finishSpeak;
   u.onerror = finishSpeak;
@@ -434,7 +442,11 @@ async function playAudioBlobWithLifecycle(blob, clean, opts = {}) {
     stopStoryBgm();
     isAiSpeaking = false;
     setVisualMode(isMicActive ? 'listening' : 'idle');
-    resumeRecognitionAfterSpeech(480);
+    if (typeof opts.onComplete === 'function') {
+      opts.onComplete();
+    } else {
+      resumeRecognitionAfterSpeech(480);
+    }
   };
   ttsAudio.onended = finishAudio;
   ttsAudio.onerror = finishAudio;
@@ -670,7 +682,7 @@ async function speakText(text, opts = {}) {
       }
     }
 
-    speakWithBrowser(clean);
+    speakWithBrowser(clean, opts);
   } catch (e) {
     isAiSpeaking = false;
   }
