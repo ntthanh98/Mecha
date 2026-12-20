@@ -1,4 +1,4 @@
-<!-- @version v2026.12.21-header-pro | @updated 2026-12-21 00:08+07 -->
+<!-- @version v2026.12.21-tools-fix | @updated 2026-12-21 00:16+07 -->
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -9,16 +9,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="An AI" />
   <meta name="theme-color" content="#030712" />
-  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261221a" />
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261221a" />
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261221a" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261221a" />
+  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261221b" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261221b" />
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261221b" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261221b" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=20261221a" />
+  <link rel="stylesheet" href="css/style.css?v=20261221b" />
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none">
 
@@ -66,6 +66,7 @@
       <button
         id="btnHeaderTools"
         type="button"
+        onclick="window.toggleHeaderToolsMenu && window.toggleHeaderToolsMenu(event)"
         title="Mở công cụ (Trả giá, Đọc truyện, Bản tin, Bộ nhớ)"
         aria-expanded="false"
         aria-controls="headerToolsMenu"
@@ -96,7 +97,7 @@
     </div>
 
     <!-- Compact Tools Popup Menu (2x2 Grid) -->
-    <div id="headerToolsMenu" class="hidden absolute right-4 sm:right-6 top-full mt-2 w-64 rounded-2xl border border-cyan-500/25 bg-[#0b1220]/95 backdrop-blur-xl p-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.55)] z-40">
+    <div id="headerToolsMenu" class="hidden fixed right-4 sm:right-6 top-[calc(max(0.85rem,env(safe-area-inset-top))+3.3rem)] w-64 rounded-2xl border border-cyan-400/40 bg-[#0b1220]/98 backdrop-blur-xl p-2.5 shadow-[0_20px_50px_rgba(0,0,0,0.75)] z-[60]">
       <div class="grid grid-cols-2 gap-2">
         <button
           id="btnBargainMode"
@@ -1247,11 +1248,31 @@
     <span id="toastText"></span>
   </div>
 
-  <script defer src="js/config.js?v=20261221a"></script>
-  <script defer src="js/sync.js?v=20261221a"></script>
-  <script defer src="js/visuals-3d.js?v=20261221a"></script>
-  <script defer src="js/audio-speech.js?v=20261221a"></script>
-  <script defer src="js/ai-services.js?v=20261221a"></script>
-  <script defer src="js/app.js?v=20261221a"></script>
+  <script defer src="js/config.js?v=20261221b"></script>
+  <script defer src="js/sync.js?v=20261221b"></script>
+  <script defer src="js/visuals-3d.js?v=20261221b"></script>
+  <script defer src="js/audio-speech.js?v=20261221b"></script>
+  <script defer src="js/ai-services.js?v=20261221b"></script>
+  <script defer src="js/app.js?v=20261221b"></script>
+  <script>
+    window.toggleHeaderToolsMenu = function (e) {
+      if (e && e.stopPropagation) e.stopPropagation();
+      var menu = document.getElementById('headerToolsMenu');
+      var btn = document.getElementById('btnHeaderTools');
+      if (!menu) return;
+      var willOpen = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !willOpen);
+      if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    };
+    window.addEventListener('error', function (ev) {
+      try {
+        var box = document.getElementById('toastBox');
+        if (box && ev && ev.message) {
+          box.textContent = 'Lỗi JS: ' + ev.message + ' (' + ((ev.filename || '').split('/').pop()) + ':' + (ev.lineno || 0) + ')';
+          box.classList.remove('hidden');
+        }
+      } catch (e) {}
+    });
+  </script>
 </body>
 </html>
