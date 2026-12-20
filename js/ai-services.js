@@ -1,4 +1,4 @@
-// @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07
+// @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -240,14 +240,212 @@ async function fetchOpenMeteo7DayForecast(geo) {
   }
 }
 
+const FALLBACK_STORIES_CATALOG = [
+  { title: 'Cây tre trăm đốt', genre: 'Cổ tích', summary: 'Chàng nông dân hiền lành vượt qua thử thách của phú ông nhờ câu thần chú khắc nhập, khắc xuất.', url: '' },
+  { title: 'Sự tích bánh chưng bánh giầy', genre: 'Cổ tích', summary: 'Lang Liêu dâng lên vua Hùng món bánh tượng trưng cho trời và đất, khởi nguồn hương vị Tết Việt.', url: '' },
+  { title: 'Quán cà phê 11 giờ đêm', genre: 'Ru ngủ', summary: 'Một quán nhỏ giữa phố chỉ mở lúc khuya, nơi mỗi vị khách được lắng nghe cùng tách trà hoa cúc ấm.', url: '' },
+  { title: 'Người gác đèn hải đăng', genre: 'Ru ngủ', summary: 'Tiếng sóng vỗ êm đềm quanh ngọn hải đăng cũ và những lá thư bình yên trôi dạt vào bờ.', url: '' },
+  { title: 'Chuyến xe buýt cuối cùng', genre: 'Kinh dị nhẹ', summary: 'Lên nhầm chuyến xe muộn lúc 0 giờ qua con phố mờ sương, mọi hành khách đều lặng lẽ một cách kỳ lạ.', url: '' },
+  { title: 'Con mèo biết nói tiếng người', genre: 'Truyện cười', summary: 'Chú mèo mướp bỗng nhiên phát biểu ý kiến về bữa tối và lịch làm việc của chủ nhà mỗi sáng.', url: '' },
+  { title: 'Bản đồ hòn đảo mây', genre: 'Phiêu lưu', summary: 'Hai người bạn trẻ lần theo la bàn đồng cổ đi tìm hòn đảo chỉ xuất hiện sau những cơn mưa mùa hạ.', url: '' }
+];
+
+async function searchOrSuggestStory(queryText, genreHint = '', excludeList = []) {
+  const cleanQ = String(queryText || '').trim();
+  const genre = String(genreHint || '').trim();
+  const excluded = Array.isArray(excludeList) ? excludeList.filter(Boolean).slice(-12) : [];
+  const exNorm = new Set(excluded.map((s) => stripViTones(String(s)).trim()));
+  const excludeNote = excluded.length ? ` KHÔNG chọn lại các truyện sau: ${excluded.join(', ')}.` : '';
+
+  const gemKey = ((state && state.geminiApiKey) || '').trim();
+  if (cleanQ && gemKey) {
+    try {
+      const model = (state && state.geminiModel) || 'gemini-3.8-flash';
+      const prompt = `Tìm truyện tiếng Việt có tên hoặc chủ đề "${cleanQ}"${genre ? ` (thể loại ${genre})` : ''}.${excludeNote} Chỉ trả về JSON thuần: {"title":"Tên truyện","genre":"Thể loại ngắn","summary":"Tóm tắt hấp dẫn 1-2 câu","url":"https://... nếu tìm thấy nguồn đọc công khai, nếu không để rỗng"}`;
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gemKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          tools: [{ google_search: {} }],
+          generationConfig: { maxOutputTokens: 260, temperature: 0.4 }
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+        const raw = parts.map((p) => p.text || '').join(' ');
+        const m = raw.match(/\{[\s\S]*?\}/);
+        if (m) {
+          const parsed = JSON.parse(m[0]);
+          if (parsed && parsed.title) {
+            return {
+              ok: true,
+              title: String(parsed.title).trim(),
+              genre: String(parsed.genre || genre || 'Truyện').trim(),
+              summary: String(parsed.summary || '').trim() || 'Câu chuyện hay phù hợp để nghe thư giãn.',
+              url: /^https?:\/\//i.test(String(parsed.url || '')) ? String(parsed.url).trim() : ''
+            };
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  const groqKey = ((state && state.groqApiKey) || '').trim();
+  const prompt = cleanQ
+    ? `Người dùng muốn nghe truyện về: "${cleanQ}"${genre ? ` (thể loại ${genre})` : ''}.${excludeNote} Hãy chọn 1 truyện cụ thể bằng tiếng Việt. Chỉ trả về JSON thuần: {"title":"Tên truyện","genre":"Thể loại ngắn","summary":"Tóm tắt 1-2 câu"}`
+    : `Hãy gợi ý 1 truyện tiếng Việt hấp dẫn${genre ? ` thuộc thể loại ${genre}` : ' (ưu tiên cổ tích, ru ngủ, truyện ngắn sâu sắc)'}.${excludeNote} Chỉ trả về JSON thuần: {"title":"Tên truyện","genre":"Thể loại ngắn","summary":"Tóm tắt 1-2 câu"}`;
+
+  if (groqKey) {
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
+        body: JSON.stringify({
+          model: (state && state.groqModel) || 'llama-3.3-70b-versatile',
+          temperature: 0.8,
+          max_tokens: 200,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const txt = (((data.choices || [])[0] || {}).message || {}).content || '';
+        const m = txt.match(/\{[\s\S]*?\}/);
+        if (m) {
+          const parsed = JSON.parse(m[0]);
+          if (parsed && parsed.title) {
+            return {
+              ok: true,
+              title: String(parsed.title).trim(),
+              genre: String(parsed.genre || genre || 'Truyện').trim(),
+              summary: String(parsed.summary || '').trim(),
+              url: ''
+            };
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  if (gemKey) {
+    try {
+      const model = (state && state.geminiModel) || 'gemini-3.8-flash';
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gemKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: 200, temperature: 0.8 }
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const raw = (((((data.candidates || [])[0] || {}).content || {}).parts || [])[0] || {}).text || '';
+        const m = raw.match(/\{[\s\S]*?\}/);
+        if (m) {
+          const parsed = JSON.parse(m[0]);
+          if (parsed && parsed.title) {
+            return {
+              ok: true,
+              title: String(parsed.title).trim(),
+              genre: String(parsed.genre || genre || 'Truyện').trim(),
+              summary: String(parsed.summary || '').trim(),
+              url: ''
+            };
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  const matchesGenre = FALLBACK_STORIES_CATALOG.filter((s) => !genre || stripViTones(s.genre).includes(stripViTones(genre)));
+  const pool = matchesGenre.length ? matchesGenre : FALLBACK_STORIES_CATALOG;
+  const avail = pool.filter((s) => !exNorm.has(stripViTones(s.title).trim()));
+  const pick = (avail.length ? avail : pool)[Math.floor(Math.random() * (avail.length || pool.length))];
+  return { ok: true, ...pick };
+}
+
+async function generateStoryTextForReader(title, genre = '', summary = '') {
+  const prompt = `Hãy kể đầy đủ, truyền cảm bằng tiếng Việt câu chuyện "${title}"${genre ? ` (thể loại: ${genre})` : ''}.${summary ? ` Ý chính: ${summary}.` : ''} Viết thành 4–6 đoạn văn rõ ràng, giàu hình ảnh, dễ nghe khi đọc thành tiếng (khoảng 18–26 câu), KHÔNG dùng markdown, KHÔNG dùng ký tự đặc biệt hay tiêu đề phụ.`;
+  const groqKey = ((state && state.groqApiKey) || '').trim();
+  if (groqKey) {
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
+        body: JSON.stringify({
+          model: (state && state.groqModel) || 'llama-3.3-70b-versatile',
+          temperature: 0.75,
+          max_tokens: 1600,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const txt = (((data.choices || [])[0] || {}).message || {}).content || '';
+        if (txt.trim().length > 100) return txt.trim();
+      }
+    } catch (e) {}
+  }
+  const gemKey = ((state && state.geminiApiKey) || '').trim();
+  if (gemKey) {
+    try {
+      const model = (state && state.geminiModel) || 'gemini-3.8-flash';
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gemKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { maxOutputTokens: 1600, temperature: 0.75 }
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const raw = (((((data.candidates || [])[0] || {}).content || {}).parts || [])[0] || {}).text || '';
+        if (raw.trim().length > 100) return raw.trim();
+      }
+    } catch (e) {}
+  }
+  return `${title}. ${summary || 'Đây là một câu chuyện hay và ấm áp.'}
+
+Bạn hãy nhập Groq hoặc Gemini API Key trong Cài đặt để AI kể đầy đủ câu chuyện này, hoặc dán link / file .txt vào tab Thư viện nhé.`;
+}
+
+async function resolveCityCoords(cityName) {
+  const clean = String(cityName || 'Hanoi').trim();
+  if (!clean) return null;
+  try {
+    const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=1&language=vi&format=json`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    const first = data && Array.isArray(data.results) ? data.results[0] : null;
+    if (first && typeof first.latitude === 'number' && typeof first.longitude === 'number') {
+      return { lat: first.latitude, lon: first.longitude };
+    }
+  } catch (e) {}
+  return null;
+}
+
 async function requestGeoAndWeather() {
   const geo = await getBrowserCoords(true);
-  const targetGeo = geo || currentGeo;
-  const [w, geoLabel, forecast] = await Promise.all([
+  let targetGeo = geo || currentGeo;
+  const [w, geoLabel, initialForecast] = await Promise.all([
     fetchOpenWeatherByCoordsOrCity(targetGeo),
     targetGeo ? resolveShortGeoLabel(targetGeo) : Promise.resolve(null),
     targetGeo ? fetchOpenMeteo7DayForecast(targetGeo) : Promise.resolve([])
   ]);
+  let forecast = initialForecast;
+  if ((!Array.isArray(forecast) || forecast.length === 0) && w && !w.error) {
+    const fallbackGeo = (w.coord && typeof w.coord.lat === 'number' && typeof w.coord.lon === 'number')
+      ? { lat: w.coord.lat, lon: w.coord.lon }
+      : await resolveCityCoords(w.city || (state && state.defaultCity) || 'Hanoi');
+    if (fallbackGeo) {
+      forecast = await fetchOpenMeteo7DayForecast(fallbackGeo);
+    }
+  }
   if (w && !w.error) {
     if (geoLabel) {
       w.city = geoLabel;
@@ -1632,8 +1830,8 @@ async function buildReply(userText, calledName, imageAttachment = null) {
           const f = w.forecast[1];
           spokenWeather = `Dự báo ngày mai ở ${w.city}: trời ${f.description}, từ ${f.tempMin} đến ${f.tempMax} độ C, khả năng mưa ${f.rainProb ?? 0} phần trăm.`;
         } else if (/tuần|7\s*ngày|dự\s*báo/i.test(lower)) {
-          const brief = w.forecast.slice(0, 5).map((f) => `${f.dayLabel} ${f.tempMin}–${f.tempMax}°C (${f.description})`).join(', ');
-          spokenWeather = `Dự báo vài ngày tới ở ${w.city}: ${brief}.`;
+          const brief = w.forecast.slice(0, 7).map((f) => `${f.dayLabel} ${f.tempMin}–${f.tempMax}°C (${f.description})`).join(', ');
+          spokenWeather = `Dự báo 7 ngày tới ở ${w.city}: ${brief}.`;
         }
       }
       const replyObj = await maybeReadWithLive({

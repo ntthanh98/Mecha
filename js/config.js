@@ -1,4 +1,4 @@
-// @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07
+// @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';
@@ -13,6 +13,7 @@ const DEFAULT_STATE = {
   geminiModel: 'gemini-3.8-flash',
   liveReadLookup: true,
   youtubeMusicEnabled: true,
+  lyricsEnabled: true,
   youtubeApiKey: '',
   weatherApiKey: '',
   defaultCity: 'Hanoi',
@@ -47,7 +48,10 @@ const DEFAULT_STATE = {
   messages: [],
   storyIndex: 0,
   jokeIndex: 0,
-  reader: { title: '', text: '', chunkIndex: 0, sleepMinutes: 0 },
+  reader: { title: '', text: '', url: '', nextUrl: '', chunkIndex: 0, sleepMinutes: 0 },
+  readerLibrary: [],
+  readerRate: 1.0,
+  readerAmbient: 'off',
   musicTaste: { likedSongs: [], dislikedSongs: [], likedArtists: [], recentPlayed: [] }
 };
 
@@ -88,6 +92,8 @@ let isWhisperRecording = false;
 let isWhisperTranscribing = false;
 let pendingMusicSuggestion = null;
 let rejectedMusicSuggestions = [];
+let pendingStorySuggestion = null;
+let rejectedStorySuggestions = [];
 let pendingImageAttachment = null;
 let userTurnCountSinceMemory = 0;
 const ttsAudio = new Audio();

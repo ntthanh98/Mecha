@@ -1,4 +1,4 @@
-// @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07
+// @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -89,6 +89,145 @@ let musicQueueIndex = 0;
 let musicRepeatMode = 'off'; // 'off' | 'all' | 'one'
 let musicProgressTimer = null;
 let isMusicSeeking = false;
+let isLyricsPanelOpen = false;
+let activeLyricsLines = [];
+let activeLyricsPlain = '';
+let activeLyricsVideoId = '';
+let lastHighlightedLyricIdx = -1;
+const lyricsCache = new Map();
+
+function cleanLyricsSearchTitle(rawTitle, rawChannel) {
+  let t = String(rawTitle || '')
+    .replace(/\([^)]*(?:official|mv|music\s*video|lyric|lyrics|audio|live|acoustic|cover|remix|karaoke|visualizer|4k|hd|feat\.?|ft\.?|prod\.?)[^)]*\)/gi, ' ')
+    .replace(/\[[^\]]*(?:official|mv|music\s*video|lyric|lyrics|audio|live|acoustic|cover|remix|karaoke|visualizer|4k|hd)[^\]]*\]/gi, ' ')
+    .replace(/\|.*$/g, ' ')
+    .replace(/\bofficial\s*(?:mv|music\s*video|audio|lyric|lyrics)\b/gi, ' ')
+    .replace(/\b(?:mv|lyric|lyrics|audio|4k|hd)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const c = String(rawChannel || '')
+    .replace(/\s*(?:Official|Topic|VEVO|Music|Channel|Entertainment)\s*$/gi, '')
+    .trim();
+  return { title: t || String(rawTitle || '').trim(), artist: c };
+}
+
+function parseLrcLines(lrcText) {
+  const lines = [];
+  if (!lrcText) return lines;
+  const rx = /^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)$/;
+  for (const raw of String(lrcText).split(/\r?\n/)) {
+    const m = raw.trim().match(rx);
+    if (!m) continue;
+    const min = Number(m[1]) || 0;
+    const sec = Number(m[2]) || 0;
+    const frac = m[3] ? Number('0.' + m[3]) : 0;
+    const txt = (m[4] || '').trim();
+    if (!txt) continue;
+    lines.push({ timeSec: min * 60 + sec + frac, text: txt });
+  }
+  lines.sort((a, b) => a.timeSec - b.timeSec);
+  return lines;
+}
+
+function findActiveLyricIndex(lines, currentSec) {
+  if (!Array.isArray(lines) || !lines.length) return -1;
+  let idx = -1;
+  for (let i = 0; i < lines.length; i++) {
+    if (currentSec + 0.2 >= lines[i].timeSec) idx = i;
+    else break;
+  }
+  return idx;
+}
+
+function syncMusicLyricsHighlight(currentSec) {
+  if (!isLyricsPanelOpen || !activeLyricsLines.length) return;
+  const idx = findActiveLyricIndex(activeLyricsLines, currentSec);
+  if (idx === lastHighlightedLyricIdx) return;
+  lastHighlightedLyricIdx = idx;
+  const body = document.getElementById('musicLyricsBody');
+  if (!body) return;
+  const nodes = body.querySelectorAll('[data-lidx]');
+  nodes.forEach((n) => {
+    const ni = Number(n.getAttribute('data-lidx'));
+    if (ni === idx) {
+      n.className = 'text-cyan-200 font-semibold text-xs transition-colors duration-200';
+      if (typeof n.scrollIntoView === 'function') {
+        try { n.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+      }
+    } else {
+      n.className = 'text-slate-400/80 text-[11px] transition-colors duration-200';
+    }
+  });
+}
+
+function renderMusicLyrics(statusText) {
+  const wrap = document.getElementById('musicLyricsWrap');
+  const statusEl = document.getElementById('musicLyricsStatus');
+  const body = document.getElementById('musicLyricsBody');
+  const btn = document.getElementById('btnMusicLyrics');
+  const enabled = state.lyricsEnabled !== false;
+  if (btn) btn.classList.toggle('hidden', !enabled);
+  if (!wrap || !body) return;
+  if (!enabled || !isLyricsPanelOpen) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  if (statusEl && statusText !== undefined) statusEl.textContent = statusText;
+  lastHighlightedLyricIdx = -1;
+  if (activeLyricsLines.length) {
+    body.innerHTML = activeLyricsLines
+      .map((l, i) => `<div data-lidx="${i}" class="text-slate-400/80 text-[11px] transition-colors duration-200">${escapeHtml(l.text)}</div>`)
+      .join('');
+  } else if (activeLyricsPlain) {
+    body.innerHTML = activeLyricsPlain
+      .split(/\r?\n/)
+      .filter((s) => s.trim())
+      .map((s) => `<div>${escapeHtml(s.trim())}</div>`)
+      .join('');
+  } else {
+    body.innerHTML = `<div class="text-slate-500 italic py-2">${escapeHtml(statusText || 'Chưa có lời bài hát.')}</div>`;
+  }
+}
+
+async function fetchSongLyrics(track) {
+  if (!track || !track.videoId || state.lyricsEnabled === false) return;
+  activeLyricsVideoId = track.videoId;
+  activeLyricsLines = [];
+  activeLyricsPlain = '';
+  if (lyricsCache.has(track.videoId)) {
+    const cached = lyricsCache.get(track.videoId);
+    activeLyricsLines = cached.syncedLines || [];
+    activeLyricsPlain = cached.plain || '';
+    renderMusicLyrics(activeLyricsLines.length ? 'Đồng bộ thời gian' : (activeLyricsPlain ? 'Lời thường' : 'Không tìm thấy'));
+    return;
+  }
+  renderMusicLyrics('Đang tìm lời...');
+  const cleaned = cleanLyricsSearchTitle(track.title, track.channel);
+  const queries = [];
+  if (cleaned.title && cleaned.artist) queries.push(`${cleaned.title} ${cleaned.artist}`);
+  if (cleaned.title) queries.push(cleaned.title);
+  let best = null;
+  for (const q of queries) {
+    try {
+      const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
+      if (!res.ok) continue;
+      const arr = await res.json();
+      if (!Array.isArray(arr) || !arr.length) continue;
+      best = arr.find((it) => it && it.syncedLyrics) || arr.find((it) => it && it.plainLyrics) || null;
+      if (best) break;
+    } catch (e) {}
+  }
+  const result = {
+    syncedLines: best && best.syncedLyrics ? parseLrcLines(best.syncedLyrics) : [],
+    plain: (best && best.plainLyrics) ? String(best.plainLyrics) : ''
+  };
+  lyricsCache.set(track.videoId, result);
+  if (activeLyricsVideoId !== track.videoId) return;
+  activeLyricsLines = result.syncedLines;
+  activeLyricsPlain = result.plain;
+  renderMusicLyrics(activeLyricsLines.length ? 'Đồng bộ thời gian' : (activeLyricsPlain ? 'Lời thường' : 'Không tìm thấy'));
+}
 
 function getMusicTasteState() {
   if (!state.musicTaste || typeof state.musicTaste !== 'object') {
@@ -179,6 +318,8 @@ function stopMusicProgressTimer() {
 
 function startMusicProgressTimer() {
   stopMusicProgressTimer();
+  isLyricsPanelOpen = false;
+  renderMusicLyrics('');
   musicProgressTimer = setInterval(() => {
     if (!ytPlayer || isMusicSeeking) return;
     try {
@@ -193,6 +334,7 @@ function startMusicProgressTimer() {
         rngEl.max = String(Math.floor(dur));
         rngEl.value = String(Math.min(Math.floor(dur), Math.floor(cur)));
       }
+      syncMusicLyricsHighlight(cur);
     } catch (e) {}
   }, 500);
 }
@@ -540,6 +682,15 @@ async function openYouTubeMusicMode(track, keepQueue = false) {
   renderMusicQueue();
   updateMusicMediaSession(track);
   recordMusicPlayed(track);
+  const btnLyr = document.getElementById('btnMusicLyrics');
+  if (btnLyr) btnLyr.classList.toggle('hidden', state.lyricsEnabled === false);
+  if (state.lyricsEnabled !== false && isLyricsPanelOpen) {
+    fetchSongLyrics(track);
+  } else {
+    activeLyricsLines = [];
+    activeLyricsPlain = '';
+    renderMusicLyrics('');
+  }
   if (!keepQueue) {
     enrichMusicQueueWithRadio(track);
   }
@@ -967,11 +1118,257 @@ function armReaderSleepTimer(minutes) {
   }, mins * 60 * 1000);
 }
 
+let readerAmbientCtx = null;
+let readerAmbientGain = null;
+let readerAmbientSource = null;
+
+function stopReaderAmbientSound() {
+  if (readerAmbientSource) {
+    try { readerAmbientSource.stop(); } catch (e) {}
+    readerAmbientSource = null;
+  }
+  if (readerAmbientCtx) {
+    try { readerAmbientCtx.close(); } catch (e) {}
+    readerAmbientCtx = null;
+    readerAmbientGain = null;
+  }
+}
+
+function startReaderAmbientSound(mode) {
+  stopReaderAmbientSound();
+  const m = String(mode || 'off').toLowerCase();
+  if (m === 'off') return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  try {
+    readerAmbientCtx = new Ctx();
+    if (readerAmbientCtx.state === 'suspended') {
+      readerAmbientCtx.resume().catch(() => {});
+    }
+    const bufferSize = readerAmbientCtx.sampleRate * 2;
+    const buffer = readerAmbientCtx.createBuffer(1, bufferSize, readerAmbientCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    // Soft pink-ish noise approximation
+    let b0 = 0, b1 = 0, b2 = 0;
+    for (let i = 0; i < bufferSize; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.950 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2 + white * 0.08) * 0.45;
+    }
+    const src = readerAmbientCtx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+
+    const filter = readerAmbientCtx.createBiquadFilter();
+    readerAmbientGain = readerAmbientCtx.createGain();
+    if (m === 'rain') {
+      filter.type = 'bandpass';
+      filter.frequency.value = 880;
+      filter.Q.value = 0.65;
+      readerAmbientGain.gain.value = 0.14;
+    } else if (m === 'wind') {
+      filter.type = 'lowpass';
+      filter.frequency.value = 340;
+      readerAmbientGain.gain.value = 0.22;
+    } else {
+      filter.type = 'lowpass';
+      filter.frequency.value = 210;
+      readerAmbientGain.gain.value = 0.26;
+    }
+    src.connect(filter);
+    filter.connect(readerAmbientGain);
+    readerAmbientGain.connect(readerAmbientCtx.destination);
+    src.start(0);
+    readerAmbientSource = src;
+  } catch (e) {
+    stopReaderAmbientSound();
+  }
+}
+
+function getReaderLibrary() {
+  if (!Array.isArray(state.readerLibrary)) state.readerLibrary = [];
+  return state.readerLibrary;
+}
+
+function saveCurrentStoryToLibrary(rs) {
+  if (!rs || !rs.text || !rs.text.trim()) return;
+  const lib = getReaderLibrary();
+  const title = String(rs.title || 'Truyện chưa đặt tên').trim().slice(0, 90);
+  const id = rs.id || (`st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+  rs.id = id;
+  const entry = {
+    id,
+    title,
+    text: rs.text,
+    url: rs.url || '',
+    nextUrl: rs.nextUrl || '',
+    chunkIndex: Number(rs.chunkIndex) || 0,
+    totalChunks: splitBookChunks(rs.text).length,
+    updatedAt: new Date().toISOString()
+  };
+  const filtered = lib.filter((item) => item.id !== id && item.title.toLowerCase() !== title.toLowerCase());
+  state.readerLibrary = [entry, ...filtered].slice(0, 20);
+  saveState();
+  renderReaderLibrary();
+}
+
+function renderReaderLibrary() {
+  const list = document.getElementById('readerLibraryList');
+  if (!list) return;
+  const lib = getReaderLibrary();
+  if (!lib.length) {
+    list.innerHTML = '<div class="text-[11px] text-slate-500 italic py-2 text-center">Chưa có truyện nào được lưu.</div>';
+    return;
+  }
+  list.innerHTML = lib.map((item) => {
+    const prog = `${Math.min((item.chunkIndex || 0) + 1, Math.max(1, item.totalChunks || 1))}/${item.totalChunks || 1}`;
+    return `<div class="flex items-center gap-2 rounded-xl border border-cyan-500/20 bg-slate-950/75 px-2.5 py-2">
+      <div class="flex-1 min-w-0">
+        <div class="text-[11px] font-semibold text-cyan-100 truncate">${escapeHtml(item.title)}</div>
+        <div class="text-[10px] text-slate-400">Tiến độ: ${prog}${item.url ? ' · từ link' : ''}</div>
+      </div>
+      <button type="button" data-lib-load="${escapeHtml(item.id)}" class="shrink-0 px-2.5 py-1 rounded-lg bg-cyan-500/20 border border-cyan-400/40 text-cyan-200 text-[10px] font-semibold hover:bg-cyan-500/30 transition">Mở</button>
+      <button type="button" data-lib-del="${escapeHtml(item.id)}" class="shrink-0 p-1 rounded-lg text-slate-400 hover:text-rose-300 transition" title="Xóa">
+        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>`;
+  }).join('');
+  list.querySelectorAll('button[data-lib-load]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-lib-load');
+      const item = getReaderLibrary().find((x) => x.id === id);
+      if (!item) return;
+      const rs = getReaderState();
+      rs.id = item.id;
+      rs.title = item.title;
+      rs.text = item.text;
+      rs.url = item.url || '';
+      rs.nextUrl = item.nextUrl || '';
+      rs.chunkIndex = item.chunkIndex || 0;
+      readerChunks = splitBookChunks(rs.text);
+      saveState();
+      switchReaderTab('reading');
+      updateReaderUi();
+      showToast(`Đã mở "${item.title}"`);
+    });
+  });
+  list.querySelectorAll('button[data-lib-del]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-lib-del');
+      state.readerLibrary = getReaderLibrary().filter((x) => x.id !== id);
+      saveState();
+      renderReaderLibrary();
+    });
+  });
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function switchReaderTab(tabName) {
+  const tabs = [
+    ['discover', 'btnReaderTabDiscover', 'readerTabDiscover'],
+    ['reading', 'btnReaderTabReading', 'readerTabReading'],
+    ['library', 'btnReaderTabLibrary', 'readerTabLibrary']
+  ];
+  for (const [key, btnId, panelId] of tabs) {
+    const active = key === tabName;
+    const btn = document.getElementById(btnId);
+    const panel = document.getElementById(panelId);
+    if (panel) panel.classList.toggle('hidden', !active);
+    if (btn) {
+      btn.className = active
+        ? 'py-1.5 px-2 rounded-xl text-[11px] font-semibold bg-cyan-500/20 border border-cyan-400/45 text-cyan-100 transition'
+        : 'py-1.5 px-2 rounded-xl text-[11px] font-semibold bg-slate-900/70 border border-cyan-500/15 text-slate-300 hover:text-cyan-100 transition';
+    }
+  }
+}
+
+async function fetchStoryFromUrl(rawUrl) {
+  const url = String(rawUrl || '').trim();
+  const statusEl = document.getElementById('readerUrlStatus');
+  if (!url) {
+    showToast('Hãy dán đường dẫn truyện (URL) trước.');
+    return false;
+  }
+  if (statusEl) {
+    statusEl.classList.remove('hidden');
+    statusEl.textContent = 'Đang tải và tách nội dung truyện từ liên kết...';
+  }
+  try {
+    const res = await fetch(`/api/fetch-story?url=${encodeURIComponent(url)}`);
+    const data = await res.json().catch(() => ({ ok: false, error: 'Phản hồi không hợp lệ.' }));
+    if (!res.ok || !data.ok) {
+      const msg = data.error || 'Không tải được truyện từ link này.';
+      if (statusEl) statusEl.textContent = msg;
+      showToast(msg);
+      return false;
+    }
+    const rs = getReaderState();
+    rs.id = `url_${Date.now()}`;
+    rs.title = data.title || 'Truyện từ liên kết';
+    rs.text = data.text || '';
+    rs.url = data.url || url;
+    rs.nextUrl = data.nextUrl || '';
+    rs.chunkIndex = 0;
+    readerChunks = splitBookChunks(rs.text);
+    saveCurrentStoryToLibrary(rs);
+    if (statusEl) statusEl.textContent = `Đã nạp "${rs.title}" (${readerChunks.length} đoạn).`;
+    switchReaderTab('reading');
+    updateReaderUi();
+    showToast(`Đã tải xong "${rs.title}"!`);
+    return true;
+  } catch (e) {
+    const msg = 'Lỗi kết nối khi gọi /api/fetch-story.';
+    if (statusEl) statusEl.textContent = msg;
+    showToast(msg);
+    return false;
+  }
+}
+
+function showStorySuggestionCard(suggestion) {
+  const card = document.getElementById('readerSuggestionCard');
+  const titleEl = document.getElementById('readerSuggestionTitle');
+  const genreEl = document.getElementById('readerSuggestionGenre');
+  const sumEl = document.getElementById('readerSuggestionSummary');
+  const linkEl = document.getElementById('readerSuggestionSourceLink');
+  if (!card || !suggestion) return;
+  if (titleEl) titleEl.textContent = suggestion.title || 'Truyện gợi ý';
+  if (genreEl) genreEl.textContent = suggestion.genre || 'Truyện';
+  if (sumEl) sumEl.textContent = suggestion.summary || '';
+  if (linkEl) {
+    if (suggestion.url) {
+      linkEl.href = suggestion.url;
+      linkEl.classList.remove('hidden');
+    } else {
+      linkEl.classList.add('hidden');
+    }
+  }
+  card.classList.remove('hidden');
+  if (window.lucide) window.lucide.createIcons();
+}
+
 function updateReaderUi() {
   const rs = getReaderState();
   const progText = document.getElementById('readerProgressText');
   const progBar = document.getElementById('readerProgressBar');
-  const preview = document.getElementById('readerCurrentPreview');
+  const activeTitle = document.getElementById('readerActiveTitle');
+  const prevEl = document.getElementById('readerPreviewPrev');
+  const curEl = document.getElementById('readerPreviewCurrent');
+  const nextEl = document.getElementById('readerPreviewNext');
+  const nextChapBtn = document.getElementById('btnReaderNextChapter');
+  const chunks = readerChunks.length ? readerChunks : splitBookChunks(rs.text);
+  const previewIdx = Math.min(Number(rs.chunkIndex) || 0, Math.max(0, chunks.length - 1));
+  if (activeTitle) activeTitle.textContent = rs.title || 'Chưa chọn truyện';
+  if (prevEl) prevEl.textContent = previewIdx > 0 ? chunks[previewIdx - 1] : '';
+  if (curEl) {
+    curEl.textContent = chunks.length
+      ? chunks[previewIdx]
+      : 'Chưa có nội dung. Hãy tìm/gợi ý truyện hoặc dán link ở tab bên cạnh nhé.';
+  }
+  if (nextEl) nextEl.textContent = previewIdx + 1 < chunks.length ? chunks[previewIdx + 1] : '';
+  if (nextChapBtn) nextChapBtn.classList.toggle('hidden', !rs.nextUrl);
+  const preview = document.getElementById('readerPreviewCurrent');
   const btnPlay = document.getElementById('btnReaderPlayPause');
   const lbl = document.getElementById('readerPlayPauseLabel');
 
@@ -997,6 +1394,7 @@ function updateReaderUi() {
 
 function stopReaderPlayback() {
   isReaderPlaying = false;
+  stopReaderAmbientSound();
   if (typeof stopAllSpeech === 'function') stopAllSpeech();
   updateReaderUi();
 }
@@ -1017,6 +1415,9 @@ function playReaderCurrentChunk() {
   }
   isReaderPlaying = true;
   if (typeof pauseRecognitionForSpeech === 'function') pauseRecognitionForSpeech();
+  if (state.readerAmbient && state.readerAmbient !== 'off' && !readerAmbientSource) {
+    startReaderAmbientSound(state.readerAmbient);
+  }
   saveState();
   updateReaderUi();
 
@@ -1025,6 +1426,7 @@ function playReaderCurrentChunk() {
   speakText(text, {
     expressive: true,
     voiceContext: 'story',
+    rate: Number(state.readerRate) || 1.0,
     onComplete: () => {
       if (!isReaderPlaying) return;
       rs.chunkIndex = currentIdx + 1;
@@ -1242,6 +1644,24 @@ document.addEventListener('DOMContentLoaded', () => {
   const musicProgressRange = document.getElementById('musicProgressRange');
   if (btnMusicPrev) btnMusicPrev.addEventListener('click', () => playPrevMusicTrack());
   if (btnMusicNext) btnMusicNext.addEventListener('click', () => playNextMusicTrack(false));
+  const btnMusicLyrics = document.getElementById('btnMusicLyrics');
+  if (btnMusicLyrics) {
+    btnMusicLyrics.addEventListener('click', () => {
+      if (state.lyricsEnabled === false) {
+        showToast('Lời bài hát đang tắt trong Cài đặt.');
+        return;
+      }
+      isLyricsPanelOpen = !isLyricsPanelOpen;
+      btnMusicLyrics.classList.toggle('text-cyan-200', isLyricsPanelOpen);
+      btnMusicLyrics.classList.toggle('border-cyan-400/60', isLyricsPanelOpen);
+      const curTrack = musicQueue[musicQueueIndex];
+      if (isLyricsPanelOpen && curTrack) {
+        fetchSongLyrics(curTrack);
+      } else {
+        renderMusicLyrics('');
+      }
+    });
+  }
   if (btnMusicRepeat) {
     btnMusicRepeat.addEventListener('click', () => {
       musicRepeatMode = musicRepeatMode === 'off' ? 'all' : (musicRepeatMode === 'all' ? 'one' : 'off');
@@ -1271,7 +1691,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnMorningBrief = document.getElementById('btnMorningBrief');
   const readerModal = document.getElementById('readerModal');
   const btnOpenReader = document.getElementById('btnOpenReader');
-  const btnCloseReader = document.getElementById('btnCloseReader');
+  const btnCloseReader = document.getElementById('btnCloseReaderModal');
   const inpReaderTitle = document.getElementById('readerTitleInput');
   const inpReaderText = document.getElementById('readerTextInput');
   const inpReaderFile = document.getElementById('readerFileInput');
@@ -1294,6 +1714,150 @@ document.addEventListener('DOMContentLoaded', () => {
     updateReaderUi();
   };
 
+  const btnTabDisc = document.getElementById('btnReaderTabDiscover');
+  const btnTabRead = document.getElementById('btnReaderTabReading');
+  const btnTabLib = document.getElementById('btnReaderTabLibrary');
+  if (btnTabDisc) btnTabDisc.addEventListener('click', () => switchReaderTab('discover'));
+  if (btnTabRead) btnTabRead.addEventListener('click', () => switchReaderTab('reading'));
+  if (btnTabLib) btnTabLib.addEventListener('click', () => { renderReaderLibrary(); switchReaderTab('library'); });
+
+  const selRRate = document.getElementById('selectReaderRate');
+  if (selRRate) {
+    selRRate.value = String(state.readerRate || 1);
+    selRRate.addEventListener('change', () => {
+      state.readerRate = Number(selRRate.value) || 1.0;
+      saveState();
+    });
+  }
+  const selRAmb = document.getElementById('selectReaderAmbient');
+  if (selRAmb) {
+    selRAmb.value = state.readerAmbient || 'off';
+    selRAmb.addEventListener('change', () => {
+      state.readerAmbient = selRAmb.value || 'off';
+      saveState();
+      if (isReaderPlaying) startReaderAmbientSound(state.readerAmbient);
+      else if (state.readerAmbient === 'off') stopReaderAmbientSound();
+    });
+  }
+
+  const btnFetchUrl = document.getElementById('btnReaderFetchUrl');
+  const inpRUrl = document.getElementById('readerUrlInput');
+  if (btnFetchUrl && inpRUrl) {
+    btnFetchUrl.addEventListener('click', () => fetchStoryFromUrl(inpRUrl.value));
+  }
+  const btnNextChap = document.getElementById('btnReaderNextChapter');
+  if (btnNextChap) {
+    btnNextChap.addEventListener('click', () => {
+      const rs = getReaderState();
+      if (rs.nextUrl) fetchStoryFromUrl(rs.nextUrl);
+    });
+  }
+  const btnSaveManual = document.getElementById('btnReaderSaveManual');
+  if (btnSaveManual) {
+    btnSaveManual.addEventListener('click', () => {
+      const rs = getReaderState();
+      rs.id = `man_${Date.now()}`;
+      rs.title = (inpReaderTitle && inpReaderTitle.value.trim()) || 'Truyện của bạn';
+      rs.text = (inpReaderText && inpReaderText.value.trim()) || '';
+      rs.url = '';
+      rs.nextUrl = '';
+      rs.chunkIndex = 0;
+      if (!rs.text) {
+        showToast('Hãy dán nội dung truyện trước khi lưu.');
+        return;
+      }
+      readerChunks = splitBookChunks(rs.text);
+      saveCurrentStoryToLibrary(rs);
+      switchReaderTab('reading');
+      updateReaderUi();
+      showToast(`Đã nạp "${rs.title}" (${readerChunks.length} đoạn).`);
+    });
+  }
+
+  let activeGenreHint = '';
+  const runStoryLookup = async (queryText, genreHint) => {
+    const statusEl = document.getElementById('readerDiscoverStatus');
+    if (statusEl) {
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = queryText ? `Đang tìm "${queryText}"...` : 'Đang gợi ý truyện hay...';
+    }
+    const sug = await searchOrSuggestStory(queryText, genreHint, rejectedStorySuggestions);
+    if (statusEl) statusEl.classList.add('hidden');
+    if (sug && sug.ok) {
+      pendingStorySuggestion = { ...sug, queryText, genreHint };
+      showStorySuggestionCard(pendingStorySuggestion);
+    } else {
+      showToast('Chưa tìm được truyện phù hợp, bạn thử lại nhé.');
+    }
+  };
+  const btnRSearch = document.getElementById('btnReaderSearch');
+  const inpRSearch = document.getElementById('readerSearchInput');
+  const btnRSuggest = document.getElementById('btnReaderSuggest');
+  if (btnRSearch && inpRSearch) {
+    btnRSearch.addEventListener('click', () => runStoryLookup(inpRSearch.value.trim(), activeGenreHint));
+  }
+  if (btnRSuggest) {
+    btnRSuggest.addEventListener('click', () => runStoryLookup('', activeGenreHint));
+  }
+  document.querySelectorAll('.reader-genre-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      activeGenreHint = chip.getAttribute('data-story-genre') || '';
+      document.querySelectorAll('.reader-genre-chip').forEach((c) => {
+        const on = c === chip;
+        c.classList.toggle('bg-cyan-500/25', on);
+        c.classList.toggle('border-cyan-400/70', on);
+      });
+      runStoryLookup('', activeGenreHint);
+    });
+  });
+  const btnAcceptSug = document.getElementById('btnReaderAcceptSuggestion');
+  const btnRejectSug = document.getElementById('btnReaderRejectSuggestion');
+  if (btnAcceptSug) {
+    btnAcceptSug.addEventListener('click', async () => {
+      if (!pendingStorySuggestion) return;
+      const chosen = pendingStorySuggestion;
+      pendingStorySuggestion = null;
+      rejectedStorySuggestions = [];
+      btnAcceptSug.disabled = true;
+      btnAcceptSug.textContent = 'Đang chuẩn bị...';
+      try {
+        // If suggestion has a direct public URL, try loading it via /api/fetch-story first!
+        if (chosen.url) {
+          const loaded = await fetchStoryFromUrl(chosen.url);
+          if (loaded) {
+            playReaderCurrentChunk();
+            return;
+          }
+        }
+        const storyText = await generateStoryTextForReader(chosen.title, chosen.genre, chosen.summary);
+        const rs = getReaderState();
+        rs.id = `ai_${Date.now()}`;
+        rs.title = chosen.title;
+        rs.text = storyText;
+        rs.url = chosen.url || '';
+        rs.nextUrl = '';
+        rs.chunkIndex = 0;
+        readerChunks = splitBookChunks(storyText);
+        saveCurrentStoryToLibrary(rs);
+        switchReaderTab('reading');
+        updateReaderUi();
+        playReaderCurrentChunk();
+      } finally {
+        btnAcceptSug.disabled = false;
+        btnAcceptSug.textContent = 'Đọc truyện này';
+      }
+    });
+  }
+  if (btnRejectSug) {
+    btnRejectSug.addEventListener('click', () => {
+      if (pendingStorySuggestion && pendingStorySuggestion.title) {
+        rejectedStorySuggestions.push(pendingStorySuggestion.title);
+        if (rejectedStorySuggestions.length > 12) rejectedStorySuggestions = rejectedStorySuggestions.slice(-12);
+      }
+      runStoryLookup((pendingStorySuggestion && pendingStorySuggestion.queryText) || '', activeGenreHint);
+    });
+  }
+
   if (btnOpenReader && readerModal) {
     btnOpenReader.addEventListener('click', () => {
       const rs = getReaderState();
@@ -1303,6 +1867,9 @@ document.addEventListener('DOMContentLoaded', () => {
       readerChunks = splitBookChunks(rs.text);
       updateReaderUi();
       updateSleepTimerBadge();
+      renderReaderLibrary();
+      const rsNow = getReaderState();
+      switchReaderTab((rsNow.text && rsNow.text.trim()) ? 'reading' : 'discover');
       readerModal.classList.remove('hidden');
     });
   }
@@ -1757,6 +2324,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (elSttSil) elSttSil.value = String(state.sttSilenceMs || 2100);
     const elWhisperMod = document.getElementById('selectWhisperModel');
     if (elWhisperMod) elWhisperMod.value = state.whisperModel || 'whisper-large-v3-turbo';
+    const elTogLyr = document.getElementById('toggleLyricsEnabled');
+    if (elTogLyr) elTogLyr.checked = state.lyricsEnabled !== false;
     const elAzVoice = document.getElementById('selectAzureVoice');
     if (elAzVoice) elAzVoice.value = state.azureSpeechVoice || 'vi-VN-HoaiMyNeural';
     const elGoVoice = document.getElementById('selectGoogleTtsVoice');
@@ -1809,6 +2378,7 @@ document.addEventListener('DOMContentLoaded', () => {
       sttProvider: (document.getElementById('selectSttProvider') ? document.getElementById('selectSttProvider').value : (state.sttProvider || 'auto')),
       sttSilenceMs: (document.getElementById('inputSttSilenceMs') ? Math.min(3500, Math.max(1400, Number(document.getElementById('inputSttSilenceMs').value) || 2100)) : (state.sttSilenceMs || 2100)),
       whisperModel: (document.getElementById('selectWhisperModel') ? document.getElementById('selectWhisperModel').value : (state.whisperModel || 'whisper-large-v3-turbo')),
+      lyricsEnabled: (document.getElementById('toggleLyricsEnabled') ? document.getElementById('toggleLyricsEnabled').checked : (state.lyricsEnabled !== false)),
       edgeTtsUrl: (document.getElementById('inputEdgeTtsUrl') ? document.getElementById('inputEdgeTtsUrl').value.trim() : (state.edgeTtsUrl || '/api/edge-tts')),
       azureSpeechKey: (document.getElementById('inputAzureSpeechKey') ? document.getElementById('inputAzureSpeechKey').value.trim() : (state.azureSpeechKey || '')),
       azureSpeechRegion: (document.getElementById('inputAzureSpeechRegion') ? document.getElementById('inputAzureSpeechRegion').value.trim() : (state.azureSpeechRegion || 'southeastasia')),
@@ -1878,6 +2448,7 @@ document.addEventListener('DOMContentLoaded', () => {
         sttProvider: parsed.sttProvider || state.sttProvider || 'auto',
         sttSilenceMs: Math.min(3500, Math.max(1400, Number(parsed.sttSilenceMs) || state.sttSilenceMs || 2100)),
         whisperModel: parsed.whisperModel === 'whisper-large-v3' ? 'whisper-large-v3' : (state.whisperModel || 'whisper-large-v3-turbo'),
+        lyricsEnabled: parsed.lyricsEnabled !== undefined ? Boolean(parsed.lyricsEnabled) : (state.lyricsEnabled !== false),
         edgeTtsUrl: parsed.edgeTtsUrl !== undefined ? String(parsed.edgeTtsUrl).trim() : (state.edgeTtsUrl || '/api/edge-tts'),
         azureSpeechKey: parsed.azureSpeechKey !== undefined ? String(parsed.azureSpeechKey).trim() : (state.azureSpeechKey || ''),
         azureSpeechRegion: parsed.azureSpeechRegion || state.azureSpeechRegion || 'southeastasia',

@@ -1,4 +1,4 @@
-// @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07
+// @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07
 // Đồng bộ đám mây hai chiều qua Supabase REST API (không cần backend trung gian)
 const SUPABASE_TABLE = 'an_sync_profiles';
 const SUPABASE_SETUP_SQL = `create table if not exists an_sync_profiles (

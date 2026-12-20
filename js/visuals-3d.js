@@ -1,4 +1,4 @@
-// @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07
+// @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07
 // Lõi đồ họa 3D Three.js và sóng âm thanh
 
 function setVisualMode(mode, customText) {
