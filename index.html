@@ -1,4 +1,4 @@
-<!-- @version v2026.12.20-bargain-ui | @updated 2026-12-20 21:01+07 -->
+<!-- @version v2026.12.21-header-pro | @updated 2026-12-21 00:08+07 -->
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -9,16 +9,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="An AI" />
   <meta name="theme-color" content="#030712" />
-  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261220o" />
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261220o" />
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261220o" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261220o" />
+  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261221a" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261221a" />
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261221a" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261221a" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=20261220o" />
+  <link rel="stylesheet" href="css/style.css?v=20261221a" />
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none">
 
@@ -37,73 +37,108 @@
   </div>
 
   <!-- Top Bar (Seamless, balanced typography, single status dot) -->
-  <header class="px-4 sm:px-6 pt-[max(0.85rem,env(safe-area-inset-top))] pb-1 flex items-center justify-between shrink-0 z-20 bg-transparent">
-    <button id="voiceStatusPill" type="button" class="flex items-center gap-2.5 min-w-0 text-left group">
+  <header class="relative px-4 sm:px-6 pt-[max(0.85rem,env(safe-area-inset-top))] pb-1 flex items-center justify-between gap-2 shrink-0 z-30 bg-transparent">
+    <button id="voiceStatusPill" type="button" class="flex items-center gap-2.5 min-w-0 flex-1 text-left group">
       <span id="statusDot" class="w-2.5 h-2.5 rounded-full bg-slate-500 shrink-0 transition-colors"></span>
       <div class="flex flex-col min-w-0">
-        <div class="flex items-center gap-2">
-          <h1 id="headerAiName" class="font-bold text-cyan-50 text-lg leading-none tracking-wide truncate">An</h1>
-          <span id="awakeBadge" class="px-1.5 py-0.5 rounded-full bg-slate-900/70 border border-cyan-500/20 text-[9px] text-cyan-300/75 leading-none">Gọi "An"</span>
+        <div class="flex items-center gap-2 min-w-0">
+          <h1 id="headerAiName" class="font-bold text-cyan-50 text-lg leading-none tracking-wide shrink-0 whitespace-nowrap">An</h1>
+          <span id="awakeBadge" class="hidden sm:inline-flex px-1.5 py-0.5 rounded-full bg-slate-900/70 border border-cyan-500/20 text-[9px] text-cyan-300/75 leading-none whitespace-nowrap shrink-0">Gọi "An"</span>
         </div>
         <span id="voiceStatusText" class="mt-1 text-[11px] font-medium text-cyan-300/70 group-hover:text-cyan-200 transition truncate">Đang chờ tiếng gọi "An"...</span>
       </div>
     </button>
 
     <div class="flex items-center gap-2 shrink-0">
-      <button
-        id="btnBargainMode"
-        type="button"
-        title="Bật/tắt chế độ mặc cả (kết hợp Camera)"
-        class="p-2 rounded-xl border border-amber-500/30 bg-slate-900/80 text-amber-300/85 hover:text-amber-200 hover:border-amber-400/60 transition"
-      >
-        <i data-lucide="tag" class="w-4 h-4"></i>
-      </button>
-      <button
-        id="btnOpenReader"
-        type="button"
-        title="Đọc sách / Truyện dài & Hẹn giờ ngủ"
-        class="p-2 rounded-xl border border-teal-400/25 bg-slate-900/50 text-teal-200 hover:bg-teal-950/40 hover:border-teal-300/60 transition"
-      >
-        <i data-lucide="book-open" class="w-5 h-5"></i>
-      </button>
-      <button
-        id="btnMorningBrief"
-        type="button"
-        title="Bản tin buổi sáng (giờ, thời tiết, tin mới)"
-        class="p-2 rounded-xl border border-amber-400/25 bg-slate-900/50 text-amber-200 hover:bg-amber-950/40 hover:border-amber-300/60 transition"
-      >
-        <i data-lucide="sunrise" class="w-5 h-5"></i>
-      </button>
+      <!-- Shown in 'compact' mode -->
       <label
         id="btnOpenCamera"
         for="cameraFileInput"
         role="button"
         tabindex="0"
         title="Chụp ảnh hoặc chọn ảnh để An xem"
-        class="p-2 rounded-xl border border-cyan-500/20 bg-slate-900/50 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition cursor-pointer inline-flex items-center justify-center"
+        class="p-2.5 rounded-xl border border-cyan-500/20 bg-slate-900/60 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition cursor-pointer inline-flex items-center justify-center"
       >
         <i data-lucide="camera" class="w-5 h-5"></i>
       </label>
       <input id="cameraFileInput" type="file" accept="image/*" class="sr-only" />
 
       <button
-        id="btnOpenMemory"
+        id="btnHeaderTools"
+        type="button"
+        title="Mở công cụ (Trả giá, Đọc truyện, Bản tin, Bộ nhớ)"
+        aria-expanded="false"
+        aria-controls="headerToolsMenu"
+        class="relative p-2.5 rounded-xl border border-cyan-500/25 bg-slate-900/60 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition inline-flex items-center justify-center"
+      >
+        <i data-lucide="layout-grid" class="w-5 h-5"></i>
+      </button>
+
+      <!-- Shown in 'tray' mode -->
+      <button
+        id="btnHeaderMemoryShortcut"
         type="button"
         title="Bộ nhớ &amp; Học thói quen"
-        class="relative p-2 rounded-xl border border-cyan-500/20 bg-slate-900/50 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition"
+        class="hidden relative p-2.5 rounded-xl border border-cyan-500/20 bg-slate-900/60 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition"
       >
         <i data-lucide="brain" class="w-5 h-5"></i>
-        <span id="habitCountBadge" class="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-cyan-400 text-slate-950 text-[10px] font-bold flex items-center justify-center">0</span>
+        <span id="habitCountBadgeTray" class="absolute -top-1 -right-1 min-w-5 h-5 px-1 rounded-full bg-cyan-400 text-slate-950 text-[10px] font-bold flex items-center justify-center">0</span>
       </button>
 
       <button
         id="btnOpenSettings"
         type="button"
         title="Cài đặt hệ thống"
-        class="p-2 rounded-xl border border-cyan-500/20 bg-slate-900/50 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition"
+        class="p-2.5 rounded-xl border border-cyan-500/20 bg-slate-900/60 text-cyan-200 hover:bg-cyan-950/70 hover:border-cyan-400/60 transition"
       >
         <i data-lucide="settings" class="w-5 h-5"></i>
       </button>
+    </div>
+
+    <!-- Compact Tools Popup Menu (2x2 Grid) -->
+    <div id="headerToolsMenu" class="hidden absolute right-4 sm:right-6 top-full mt-2 w-64 rounded-2xl border border-cyan-500/25 bg-[#0b1220]/95 backdrop-blur-xl p-2.5 shadow-[0_16px_40px_rgba(0,0,0,0.55)] z-40">
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          id="btnBargainMode"
+          type="button"
+          title="Bật/tắt chế độ mặc cả (kết hợp Camera)"
+          class="flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 hover:border-amber-400/60 transition"
+        >
+          <i data-lucide="tag" class="w-5 h-5"></i>
+          <span class="text-[11px] font-semibold leading-none">Trả giá</span>
+        </button>
+
+        <button
+          id="btnOpenReader"
+          type="button"
+          title="Đọc sách / Truyện dài &amp; Hẹn giờ ngủ"
+          class="flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border border-teal-400/25 bg-teal-500/10 text-teal-200 hover:bg-teal-500/20 hover:border-teal-300/60 transition"
+        >
+          <i data-lucide="book-open" class="w-5 h-5"></i>
+          <span class="text-[11px] font-semibold leading-none">Đọc truyện</span>
+        </button>
+
+        <button
+          id="btnMorningBrief"
+          type="button"
+          title="Bản tin buổi sáng (giờ, thời tiết, tin mới)"
+          class="flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border border-amber-400/25 bg-slate-800/70 text-amber-100 hover:bg-slate-800 hover:border-amber-300/60 transition"
+        >
+          <i data-lucide="sunrise" class="w-5 h-5"></i>
+          <span class="text-[11px] font-semibold leading-none">Bản tin</span>
+        </button>
+
+        <button
+          id="btnOpenMemory"
+          type="button"
+          title="Bộ nhớ &amp; Học thói quen"
+          class="relative flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border border-cyan-500/25 bg-cyan-500/10 text-cyan-100 hover:bg-cyan-500/20 hover:border-cyan-400/60 transition"
+        >
+          <i data-lucide="brain" class="w-5 h-5"></i>
+          <span class="text-[11px] font-semibold leading-none">Bộ nhớ</span>
+          <span id="habitCountBadge" class="absolute top-1.5 right-1.5 min-w-5 h-5 px-1 rounded-full bg-cyan-400 text-slate-950 text-[10px] font-bold flex items-center justify-center">0</span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -385,6 +420,22 @@
     </div>
 
     <!-- Sleek Sketch-Matched Bottom Pill Bar (Chevron handle + Input + Mic Toggle + Send) -->
+        <!-- Quick Tools Tray (shown in 'tray' headerLayout mode) -->
+    <div id="quickToolsTray" class="hidden w-full shrink-0 flex items-center justify-between gap-2 px-1">
+      <button type="button" data-quick-tool="bargain" class="flex-1 py-2 px-2 rounded-2xl border border-amber-500/30 bg-slate-900/75 text-amber-200 hover:border-amber-400/60 hover:bg-amber-500/15 transition flex items-center justify-center gap-1.5 text-[11px] font-semibold whitespace-nowrap">
+        <i data-lucide="tag" class="w-3.5 h-3.5 shrink-0"></i><span>Trả giá</span>
+      </button>
+      <button type="button" data-quick-tool="reader" class="flex-1 py-2 px-2 rounded-2xl border border-teal-400/25 bg-slate-900/75 text-teal-200 hover:border-teal-300/60 hover:bg-teal-500/15 transition flex items-center justify-center gap-1.5 text-[11px] font-semibold whitespace-nowrap">
+        <i data-lucide="book-open" class="w-3.5 h-3.5 shrink-0"></i><span>Truyện</span>
+      </button>
+      <button type="button" data-quick-tool="brief" class="flex-1 py-2 px-2 rounded-2xl border border-amber-400/25 bg-slate-900/75 text-amber-100 hover:border-amber-300/60 hover:bg-amber-500/15 transition flex items-center justify-center gap-1.5 text-[11px] font-semibold whitespace-nowrap">
+        <i data-lucide="sunrise" class="w-3.5 h-3.5 shrink-0"></i><span>Bản tin</span>
+      </button>
+      <button type="button" data-quick-tool="camera" class="flex-1 py-2 px-2 rounded-2xl border border-cyan-500/25 bg-slate-900/75 text-cyan-200 hover:border-cyan-400/60 hover:bg-cyan-500/15 transition flex items-center justify-center gap-1.5 text-[11px] font-semibold whitespace-nowrap">
+        <i data-lucide="camera" class="w-3.5 h-3.5 shrink-0"></i><span>Camera</span>
+      </button>
+    </div>
+
     <section id="chatPanel" class="w-full shrink-0 flex flex-col rounded-3xl border border-cyan-500/20 bg-slate-950/65 backdrop-blur-md overflow-hidden transition-all duration-300 ease-out">
       <button id="btnToggleChatSize" type="button" title="Mở rộng / Thu gọn lịch sử trò chuyện" class="w-full pt-1.5 pb-0.5 flex items-center justify-center text-cyan-300/60 hover:text-cyan-200 transition shrink-0">
         <i data-lucide="chevron-up" class="w-4 h-4"></i>
@@ -724,6 +775,17 @@
               <input id="toggleLyricsEnabled" type="checkbox" class="accent-cyan-400 w-4 h-4" checked />
             </label>
             <p class="text-[10px] text-slate-400 leading-snug">Lấy lời bài hát miễn phí từ <b>lrclib.net</b> (không cần API key) và tự cuộn theo thời gian phát nhạc.</p>
+          </div>
+          <div class="settings-card space-y-2">
+            <label class="text-xs font-semibold text-cyan-200 flex items-center gap-1.5">
+              <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+              Bố cục thanh công cụ
+            </label>
+            <select id="selectHeaderLayout" class="w-full rounded-xl bg-slate-950/90 border border-cyan-500/25 px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-cyan-400">
+              <option value="compact">Menu gọn (⊞ góc trên phải)</option>
+              <option value="tray">Khay đáy (tiện bấm 1 tay)</option>
+            </select>
+            <p class="text-[10px] text-slate-400 leading-snug">Đổi ngay giữa menu lưới gọn trên đầu hoặc thanh 4 nút ngay trên ô nhập tin nhắn.</p>
           </div>
         </div>
 
@@ -1185,11 +1247,11 @@
     <span id="toastText"></span>
   </div>
 
-  <script defer src="js/config.js?v=20261220o"></script>
-  <script defer src="js/sync.js?v=20261220o"></script>
-  <script defer src="js/visuals-3d.js?v=20261220o"></script>
-  <script defer src="js/audio-speech.js?v=20261220o"></script>
-  <script defer src="js/ai-services.js?v=20261220o"></script>
-  <script defer src="js/app.js?v=20261220o"></script>
+  <script defer src="js/config.js?v=20261221a"></script>
+  <script defer src="js/sync.js?v=20261221a"></script>
+  <script defer src="js/visuals-3d.js?v=20261221a"></script>
+  <script defer src="js/audio-speech.js?v=20261221a"></script>
+  <script defer src="js/ai-services.js?v=20261221a"></script>
+  <script defer src="js/app.js?v=20261221a"></script>
 </body>
 </html>
