@@ -1,4 +1,4 @@
-// @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07
+// @version v2026.12.20-bargain-ui | @updated 2026-12-20 21:01+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -1449,6 +1449,78 @@ function playReaderCurrentChunk() {
   });
 }
 
+let bargainPhotoAttachment = null;
+let bargainLastItemName = '';
+let bargainLastAskingPrice = '';
+
+function showBargainScreen(screenName) {
+  const sIn = document.getElementById('bargainInputScreen');
+  const sRes = document.getElementById('bargainResultScreen');
+  const btnBack = document.getElementById('btnBargainBack');
+  const showRes = screenName === 'result';
+  if (sIn) sIn.classList.toggle('hidden', showRes);
+  if (sRes) sRes.classList.toggle('hidden', !showRes);
+  if (btnBack) btnBack.classList.toggle('hidden', !showRes);
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function updateBargainStylePills() {
+  const activeStyle = (state && state.bargainStyle) || 'friendly';
+  document.querySelectorAll('.bargain-style-pill').forEach((pill) => {
+    const on = pill.getAttribute('data-bargain-style') === activeStyle;
+    pill.className = on
+      ? 'bargain-style-pill py-2 px-2 rounded-full border border-amber-400/80 bg-amber-500/20 text-[11px] font-bold text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.28)] transition'
+      : 'bargain-style-pill py-2 px-2 rounded-full border border-slate-700 bg-slate-900/80 text-[11px] font-semibold text-slate-300 hover:border-amber-400/50 transition';
+  });
+}
+
+function updateBargainUi() {
+  const modal = document.getElementById('bargainModal');
+  const btn = document.getElementById('btnBargainMode');
+  if (modal) modal.classList.toggle('hidden', !isBargainMode);
+  if (btn) {
+    btn.className = isBargainMode
+      ? 'p-2 rounded-xl border border-amber-400/80 bg-amber-500/25 text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.35)] transition'
+      : 'p-2 rounded-xl border border-amber-500/30 bg-slate-900/80 text-amber-300/85 hover:text-amber-200 hover:border-amber-400/60 transition';
+  }
+  updateBargainStylePills();
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function setBargainMode(on) {
+  isBargainMode = Boolean(on);
+  if (!isBargainMode) {
+    bargainContext = [];
+  } else {
+    showBargainScreen('input');
+  }
+  updateBargainUi();
+}
+
+function renderBargainResult(data) {
+  const itemEl = document.getElementById('bargainResultItemName');
+  const mktEl = document.getElementById('bargainMarketPrice');
+  const openEl = document.getElementById('bargainOpenOffer');
+  const maxEl = document.getElementById('bargainMaxPrice');
+  const advEl = document.getElementById('bargainAdviceLine');
+  const quoteEl = document.getElementById('bargainSampleQuote');
+  const badge = document.getElementById('bargainDetectBadge');
+  const badgeTxt = document.getElementById('bargainDetectText');
+
+  if (data.itemName) bargainLastItemName = data.itemName;
+  if (itemEl) itemEl.textContent = data.itemName || bargainLastItemName || '';
+  if (mktEl) mktEl.textContent = data.marketRange || '--';
+  if (openEl) openEl.textContent = data.openOffer || '--';
+  if (maxEl) maxEl.textContent = data.maxPrice || '--';
+  if (advEl) advEl.textContent = data.advice || '';
+  if (quoteEl) quoteEl.textContent = data.sampleQuote || '';
+  if (badge && badgeTxt && data.itemName) {
+    badge.classList.remove('hidden');
+    badgeTxt.textContent = `Nhận diện: ${data.itemName}${bargainLastAskingPrice ? ` · Giá: ${bargainLastAskingPrice}` : ''}`;
+  }
+  showBargainScreen('result');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const bootIntro = document.getElementById('appleBootIntro');
   const introName = document.getElementById('introAiName');
@@ -1857,6 +1929,142 @@ document.addEventListener('DOMContentLoaded', () => {
       runStoryLookup((pendingStorySuggestion && pendingStorySuggestion.queryText) || '', activeGenreHint);
     });
   }
+
+  const btnBargain = document.getElementById('btnBargainMode');
+  const btnBargainClose = document.getElementById('btnBargainClose');
+  const btnBargainBack = document.getElementById('btnBargainBack');
+  const btnBargainAnalyze = document.getElementById('btnBargainAnalyze');
+  const bargainFileInput = document.getElementById('bargainFileInput');
+  const btnBargainCopy = document.getElementById('btnBargainCopy');
+  const btnBargainSpeak = document.getElementById('btnBargainSpeak');
+  const btnBargainCounterSend = document.getElementById('btnBargainCounterSend');
+  const bargainCounterInput = document.getElementById('bargainCounterInput');
+
+  if (btnBargain) {
+    btnBargain.addEventListener('click', () => {
+      setBargainMode(!isBargainMode);
+    });
+  }
+  if (btnBargainClose) {
+    btnBargainClose.addEventListener('click', () => setBargainMode(false));
+  }
+  if (btnBargainBack) {
+    btnBargainBack.addEventListener('click', () => showBargainScreen('input'));
+  }
+
+  document.querySelectorAll('.bargain-style-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      state.bargainStyle = pill.getAttribute('data-bargain-style') || 'friendly';
+      saveState();
+      updateBargainStylePills();
+    });
+  });
+
+  if (bargainFileInput) {
+    bargainFileInput.addEventListener('change', (ev) => {
+      const file = ev.target && ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const dataUrl = String(reader.result || '');
+        const comma = dataUrl.indexOf(',');
+        if (comma === -1) return;
+        bargainPhotoAttachment = {
+          mimeType: file.type || 'image/jpeg',
+          base64Data: dataUrl.slice(comma + 1),
+          dataUrl
+        };
+        const img = document.getElementById('bargainPhotoPreview');
+        const ph = document.getElementById('bargainPhotoPlaceholder');
+        const badge = document.getElementById('bargainDetectBadge');
+        const badgeTxt = document.getElementById('bargainDetectText');
+        if (img) { img.src = dataUrl; img.classList.remove('hidden'); }
+        if (ph) ph.classList.add('hidden');
+        if (badge && badgeTxt) {
+          badge.classList.remove('hidden');
+          badgeTxt.textContent = 'Đã chụp ảnh — bấm Phân tích & mặc cả';
+        }
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  const runBargainAnalysis = async (counterNote = '') => {
+    const priceEl = document.getElementById('bargainPriceInput');
+    const itemEl = document.getElementById('bargainItemInput');
+    const lblEl = document.getElementById('bargainAnalyzeLabel');
+    bargainLastAskingPrice = (priceEl && priceEl.value.trim()) || bargainLastAskingPrice;
+    bargainLastItemName = (itemEl && itemEl.value.trim()) || bargainLastItemName;
+
+    if (!counterNote && !bargainLastAskingPrice && !bargainLastItemName && !bargainPhotoAttachment) {
+      showToast('Hãy chụp ảnh món đồ hoặc nhập giá người bán hét nhé.');
+      return;
+    }
+    if (btnBargainAnalyze) btnBargainAnalyze.disabled = true;
+    if (lblEl) lblEl.textContent = 'Đang phân tích giá...';
+    if (btnBargainCounterSend) btnBargainCounterSend.disabled = true;
+    try {
+      const res = await callBargainStructured({
+        itemName: bargainLastItemName,
+        askingPrice: bargainLastAskingPrice,
+        counterNote,
+        imageAttachment: counterNote ? null : bargainPhotoAttachment
+      });
+      if (!res || !res.ok) {
+        showToast((res && res.error) || 'Chưa phân tích được giá.');
+        return;
+      }
+      renderBargainResult(res);
+      if (bargainCounterInput) bargainCounterInput.value = '';
+    } finally {
+      if (btnBargainAnalyze) btnBargainAnalyze.disabled = false;
+      if (lblEl) lblEl.textContent = 'Phân tích & mặc cả';
+      if (btnBargainCounterSend) btnBargainCounterSend.disabled = false;
+    }
+  };
+
+  if (btnBargainAnalyze) {
+    btnBargainAnalyze.addEventListener('click', () => runBargainAnalysis(''));
+  }
+  if (btnBargainCounterSend && bargainCounterInput) {
+    btnBargainCounterSend.addEventListener('click', () => {
+      const note = bargainCounterInput.value.trim();
+      if (!note) return;
+      runBargainAnalysis(note);
+    });
+    bargainCounterInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const note = bargainCounterInput.value.trim();
+        if (note) runBargainAnalysis(note);
+      }
+    });
+  }
+  document.querySelectorAll('.bargain-quick-chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const q = chip.getAttribute('data-bargain-quick') || '';
+      if (q) runBargainAnalysis(q);
+    });
+  });
+  if (btnBargainCopy) {
+    btnBargainCopy.addEventListener('click', async () => {
+      const txt = (document.getElementById('bargainSampleQuote') || {}).textContent || '';
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast('Đã sao chép câu mặc cả!');
+      } catch (e) {
+        showToast('Không tự sao chép được, bạn chạm giữ để copy nhé.');
+      }
+    });
+  }
+  if (btnBargainSpeak) {
+    btnBargainSpeak.addEventListener('click', () => {
+      const txt = (document.getElementById('bargainSampleQuote') || {}).textContent || '';
+      if (txt && typeof speakText === 'function') speakText(txt);
+    });
+  }
+  updateBargainUi();
 
   if (btnOpenReader && readerModal) {
     btnOpenReader.addEventListener('click', () => {

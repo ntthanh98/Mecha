@@ -1,4 +1,4 @@
-// @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07
+// @version v2026.12.20-bargain-ui | @updated 2026-12-20 21:01+07
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -634,6 +634,12 @@ function classifyInputIntent(userText) {
     if (/(?:\s)(?:(?:mở|phát|bật|nghe|cho\s+nghe|tìm|hát)\s+(?:giúp\s+|hộ\s+|cho\s+)?(?:mình\s+|tôi\s+|anh\s+|em\s+|bạn\s+|ta\s+)?(?:một\s+|1\s+)?(?:bài\s+hát|bài\s+nhạc|ca\s+khúc|bản\s+nhạc|bài|nhạc|mv)|nghe\s+thử\s+bài|nhạc\s+(?:tết|xuân|chill|buồn|trẻ|bolero|vàng|đỏ|lofi|tập\s+trung|ngủ))(?=[\s.,?!;:]|$)/i.test(pad)) {
       return 'music';
     }
+  }
+  if (/(?:\s)(?:tắt\s+(?:chế\s+độ\s+)?mặc\s+cả|thoát\s+(?:chế\s+độ\s+)?mặc\s+cả|ngừng\s+mặc\s+cả)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    return 'bargain_off';
+  }
+  if (/(?:\s)(?:bật\s+(?:chế\s+độ\s+)?mặc\s+cả|chế\s+độ\s+mặc\s+cả|vào\s+chế\s+độ\s+mặc\s+cả|trả\s+giá\s+giúp)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    return 'bargain_on';
   }
   if (/(?:\s)(?:chào\s+buổi\s+sáng|bản\s+tin\s+(?:buổi\s+)?sáng|điểm\s+tin\s+(?:buổi\s+)?sáng|tóm\s+tắt\s+buổi\s+sáng|morning\s+brief)(?=[\s.,?!;:]|$)/i.test(pad)) {
     return 'morning_brief';
@@ -1690,6 +1696,191 @@ async function buildMorningBrief() {
     weatherData: w && !w.error ? w : null,
     openWeatherStage: Boolean(w && !w.error && w.temp !== null)
   };
+}
+
+function parseBargainJson(rawText) {
+  const txt = String(rawText || '').trim();
+  const m = txt.match(/\{[\s\S]*\}/);
+  if (m) {
+    try {
+      const obj = JSON.parse(m[0]);
+      if (obj && (obj.openOffer || obj.maxPrice || obj.sampleQuote)) {
+        return {
+          ok: true,
+          itemName: String(obj.itemName || '').trim(),
+          marketRange: String(obj.marketRange || 'Đang ước lượng').trim(),
+          openOffer: String(obj.openOffer || '--').trim(),
+          maxPrice: String(obj.maxPrice || '--').trim(),
+          advice: String(obj.advice || '').trim(),
+          sampleQuote: String(obj.sampleQuote || '').trim()
+        };
+      }
+    } catch (e) {}
+  }
+  return {
+    ok: Boolean(txt),
+    itemName: '',
+    marketRange: 'Xem đánh giá bên dưới',
+    openOffer: 'Đề xuất trong lời khuyên',
+    maxPrice: '--',
+    advice: txt.slice(0, 220),
+    sampleQuote: txt
+  };
+}
+
+async function callBargainStructured({ itemName = '', askingPrice = '', counterNote = '', imageAttachment = null } = {}) {
+  const styleMap = {
+    polite: 'nhẹ nhàng, lịch sự, tôn trọng người bán',
+    friendly: 'vui vẻ, thân thiện, khéo léo tạo thiện cảm để dễ bớt giá',
+    firm: 'thực tế, dứt khoát, sẵn sàng rời đi nếu giá quá cao'
+  };
+  const styleKey = (state && state.bargainStyle) || 'friendly';
+  const styleDesc = styleMap[styleKey] || styleMap.friendly;
+  const ctxLines = (Array.isArray(bargainContext) ? bargainContext.slice(-4) : [])
+    .map((x) => `${x.role === 'user' ? 'Người mua' : 'Tư vấn'}: ${x.text}`)
+    .join('\n');
+  const hasImg = Boolean(imageAttachment && imageAttachment.base64Data);
+  const userSummary = counterNote
+    ? `Phản hồi mới của người bán: ${counterNote}`
+    : `Món đồ: ${itemName || (hasImg ? 'nhận diện từ ảnh' : 'chưa rõ')}. Giá người bán hét: ${askingPrice || (hasImg ? 'đọc từ ảnh hoặc ước lượng' : 'chưa rõ')}.`;
+
+  const prompt = [
+    'Bạn là chuyên gia mặc cả mua sắm tại Việt Nam.',
+    `Phong cách: ${styleDesc}.`,
+    hasImg ? 'Quan sát kỹ ảnh để nhận diện đúng món đồ và đọc giá trên tem (nếu có).' : '',
+    ctxLines ? `Ngữ cảnh trước:\n${ctxLines}` : '',
+    userSummary,
+    'CHỈ trả về JSON thuần đúng cấu trúc sau (tiếng Việt tự nhiên, không markdown):',
+    '{"itemName":"Tên món ngắn","marketRange":"vd: 280k–340k","openOffer":"vd: 260.000đ","maxPrice":"vd: 330.000đ","advice":"Đánh giá 1 câu ngắn","sampleQuote":"1-2 câu nói mặc cả tự nhiên để đọc lại hoặc gửi shop"}'
+  ].filter(Boolean).join('\n');
+
+  let raw = '';
+  if (hasImg) {
+    if (!(state.geminiApiKey || '').trim()) {
+      return { ok: false, error: 'Hãy nhập Gemini API Key trong Cài đặt để chụp ảnh & phân tích giá nhé.' };
+    }
+    const gem = await callGeminiApi(prompt, { imageAttachment });
+    raw = gem.text || '';
+    if (!raw && gem.error) return { ok: false, error: gem.error };
+  } else {
+    const groqKey = ((state && state.groqApiKey) || '').trim();
+    if (groqKey) {
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
+          body: JSON.stringify({
+            model: (state && state.groqModel) || 'llama-3.3-70b-versatile',
+            temperature: 0.45,
+            max_tokens: 340,
+            messages: [{ role: 'user', content: prompt }]
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          raw = ((((data.choices || [])[0] || {}).message || {}).content || '').trim();
+        }
+      } catch (e) {}
+    }
+    if (!raw && (state.geminiApiKey || '').trim()) {
+      const gem = await callGeminiApi(prompt);
+      raw = gem.text || '';
+    }
+  }
+  if (!raw) {
+    return { ok: false, error: 'Chưa kết nối được AI. Kiểm tra Groq/Gemini API Key trong Cài đặt nhé.' };
+  }
+  const parsed = parseBargainJson(raw);
+  if (!Array.isArray(bargainContext)) bargainContext = [];
+  bargainContext.push({ role: 'user', text: userSummary });
+  bargainContext.push({ role: 'assistant', text: `${parsed.itemName || itemName} | Mở màn ${parsed.openOffer} | Tối đa ${parsed.maxPrice} | ${parsed.sampleQuote}` });
+  if (bargainContext.length > 8) bargainContext = bargainContext.slice(-8);
+  return parsed;
+}
+
+function buildBargainPrompt(userText, hasImage = false) {
+  const styleMap = {
+    polite: 'nhẹ nhàng, lịch sự, tôn trọng người bán',
+    friendly: 'vui vẻ, thân thiện, khéo léo tạo thiện cảm để dễ bớt giá',
+    firm: 'thực tế, dứt khoát, ngắn gọn, sẵn sàng rời đi nếu giá quá cao'
+  };
+  const styleKey = (state && state.bargainStyle) || 'friendly';
+  const styleDesc = styleMap[styleKey] || styleMap.friendly;
+  const ctxLines = (Array.isArray(bargainContext) ? bargainContext.slice(-4) : [])
+    .map((x) => `${x.role === 'user' ? 'Người mua' : 'Tư vấn'}: ${x.text}`)
+    .join('\n');
+  return [
+    'Bạn là trợ lý chuyên mặc cả giá mua sắm tại Việt Nam.',
+    `Phong cách mặc cả: ${styleDesc}.`,
+    hasImage ? 'Hãy quan sát ảnh: nhận diện món đồ, đọc giá trên tem/bảng giá (nếu có) và ước lượng khoảng giá thị trường hợp lý tại Việt Nam.' : '',
+    ctxLines ? `Ngữ cảnh mặc cả trước đó:\n${ctxLines}` : '',
+    `Thông tin mới từ người dùng: "${userText || (hasImage ? 'Món đồ trong ảnh này nên mặc cả bao nhiêu?' : '')}"`,
+    'Trả lời ngắn gọn bằng tiếng Việt (không dùng markdown rườm rà, dễ đọc thành tiếng), đúng 4 ý:',
+    '1) Đánh giá giá nhanh (1 câu)',
+    '2) Giá mở màn nên trả (con số cụ thể)',
+    '3) Giá chốt tối đa nên mua (con số cụ thể)',
+    '4) Câu nói mặc cả mẫu (1 câu tự nhiên để nói lại hoặc gửi shop).'
+  ].filter(Boolean).join('\n');
+}
+
+async function callBargainReply(userText, imageAttachment = null) {
+  const prompt = buildBargainPrompt(userText, Boolean(imageAttachment && imageAttachment.base64Data));
+  let answer = '';
+  if (intent === 'bargain_on') {
+    if (typeof setBargainMode === 'function') setBargainMode(true);
+    else isBargainMode = true;
+    return { text: 'Đã bật chế độ mặc cả! Bạn chụp ảnh món đồ/tem giá hoặc đọc tên món kèm giá người bán hét để mình tính giá trả ngay nhé.', routeTag: 'Mặc cả' };
+  }
+  if (intent === 'bargain_off') {
+    if (typeof setBargainMode === 'function') setBargainMode(false);
+    else isBargainMode = false;
+    return { text: 'Đã tắt chế độ mặc cả, quay lại trò chuyện bình thường nhé.', routeTag: 'Mặc cả' };
+  }
+  if (typeof isBargainMode !== 'undefined' && isBargainMode) {
+    return await callBargainReply(userText, imageAttachment);
+  }
+
+  if (imageAttachment && imageAttachment.base64Data) {
+    if ((state.geminiApiKey || '').trim()) {
+      const gem = await callGeminiApi(prompt, { imageAttachment });
+      answer = gem.text || '';
+      if (!answer && gem.error) return { text: gem.error, routeTag: 'Mặc cả · Camera', isError: true };
+    } else {
+      return { text: 'Bạn hãy nhập Gemini API Key trong Cài đặt để chụp ảnh và mặc cả giá nhé.', routeTag: 'Mặc cả · Camera' };
+    }
+  } else {
+    const groqKey = ((state && state.groqApiKey) || '').trim();
+    if (groqKey) {
+      try {
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
+          body: JSON.stringify({
+            model: (state && state.groqModel) || 'llama-3.3-70b-versatile',
+            temperature: 0.5,
+            max_tokens: 320,
+            messages: [{ role: 'user', content: prompt }]
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          answer = ((((data.choices || [])[0] || {}).message || {}).content || '').trim();
+        }
+      } catch (e) {}
+    }
+    if (!answer && (state.geminiApiKey || '').trim()) {
+      const gem = await callGeminiApi(prompt);
+      answer = gem.text || '';
+    }
+  }
+  if (!answer) {
+    return { text: 'Chưa kết nối được AI để tính giá mặc cả. Bạn kiểm tra Groq/Gemini API Key trong Cài đặt nhé.', routeTag: 'Mặc cả', isError: true };
+  }
+  if (!Array.isArray(bargainContext)) bargainContext = [];
+  bargainContext.push({ role: 'user', text: userText || '[Ảnh món đồ]' });
+  bargainContext.push({ role: 'assistant', text: answer.slice(0, 260) });
+  if (bargainContext.length > 8) bargainContext = bargainContext.slice(-8);
+  return { text: answer, routeTag: imageAttachment ? 'Mặc cả · Camera' : 'Mặc cả' };
 }
 
 async function buildReply(userText, calledName, imageAttachment = null) {
