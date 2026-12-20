@@ -1,4 +1,4 @@
-// @version v2026.12.20-bargain-ui | @updated 2026-12-20 21:01+07
+// @version v2026.12.21-tools-fix | @updated 2026-12-21 00:16+07
 // Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
 
 ttsAudio.playsInline = true;

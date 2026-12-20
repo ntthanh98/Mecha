@@ -1,4 +1,4 @@
-// @version v2026.12.20-bargain-ui | @updated 2026-12-20 21:01+07
+// @version v2026.12.21-tools-fix | @updated 2026-12-21 00:16+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';
@@ -53,6 +53,7 @@ const DEFAULT_STATE = {
   readerRate: 1.0,
   readerAmbient: 'off',
   bargainStyle: 'friendly',
+  headerLayout: 'compact',
   musicTaste: { likedSongs: [], dislikedSongs: [], likedArtists: [], recentPlayed: [] }
 };
 
