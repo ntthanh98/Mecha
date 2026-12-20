@@ -1,4 +1,4 @@
-// @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07
+// @version v2026.12.20-bargain-ui | @updated 2026-12-20 21:01+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';
@@ -52,6 +52,7 @@ const DEFAULT_STATE = {
   readerLibrary: [],
   readerRate: 1.0,
   readerAmbient: 'off',
+  bargainStyle: 'friendly',
   musicTaste: { likedSongs: [], dislikedSongs: [], likedArtists: [], recentPlayed: [] }
 };
 
@@ -94,6 +95,8 @@ let pendingMusicSuggestion = null;
 let rejectedMusicSuggestions = [];
 let pendingStorySuggestion = null;
 let rejectedStorySuggestions = [];
+let isBargainMode = false;
+let bargainContext = [];
 let pendingImageAttachment = null;
 let userTurnCountSinceMemory = 0;
 const ttsAudio = new Audio();
