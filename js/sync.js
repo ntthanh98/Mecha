@@ -1,4 +1,4 @@
-// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
+// @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07
 // Đồng bộ đám mây hai chiều qua Supabase REST API (không cần backend trung gian)
 const SUPABASE_TABLE = 'an_sync_profiles';
 const SUPABASE_SETUP_SQL = `create table if not exists an_sync_profiles (
@@ -130,6 +130,27 @@ async function pullCloudState(silent = false) {
     state.learnings = mergeArrayNewestFirst(state.learnings, remote.learnings, (l) => l.id || l.title, 40);
     state.messages = mergeArrayByKey(state.messages, remote.messages, (m) => m.id || `${m.time}:${m.role}:${m.text}`, 60);
     state.messages.sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+    if (remote.musicTaste && typeof remote.musicTaste === 'object') {
+      const localMt = (state.musicTaste && typeof state.musicTaste === 'object')
+        ? state.musicTaste
+        : { likedSongs: [], dislikedSongs: [], likedArtists: [], recentPlayed: [] };
+      const mergeStrList = (a, b, cap) => {
+        const out = [];
+        const seen = new Set();
+        [...(Array.isArray(a) ? a : []), ...(Array.isArray(b) ? b : [])].forEach((x) => {
+          const s = String(x || '').trim();
+          const k = s.toLowerCase();
+          if (s && !seen.has(k)) { seen.add(k); out.push(s); }
+        });
+        return out.slice(0, cap);
+      };
+      state.musicTaste = {
+        likedSongs: mergeStrList(localMt.likedSongs, remote.musicTaste.likedSongs, 30),
+        dislikedSongs: mergeStrList(localMt.dislikedSongs, remote.musicTaste.dislikedSongs, 30),
+        likedArtists: mergeStrList(localMt.likedArtists, remote.musicTaste.likedArtists, 20),
+        recentPlayed: mergeStrList(localMt.recentPlayed, remote.musicTaste.recentPlayed, 25)
+      };
+    }
     if (remote.updatedAt && (!state.lastSyncAt || remote.updatedAt > state.lastSyncAt)) {
       if (remote.aiName) state.aiName = remote.aiName;
       if (remote.userName) state.userName = remote.userName;
@@ -168,6 +189,7 @@ async function pushCloudState(silent = false) {
       logs: state.logs.slice(0, 60),
       learnings: (state.learnings || []).slice(0, 40),
       messages: state.messages.slice(-60),
+      musicTaste: state.musicTaste || { likedSongs: [], dislikedSongs: [], likedArtists: [], recentPlayed: [] },
       updatedAt: nowIso
     }
   };

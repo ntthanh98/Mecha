@@ -1,4 +1,4 @@
-// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
+// @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07
 // Định tuyến thông minh, Gemini Live API (WebSocket), REST + Google Search, Học tập, Thời tiết & Định vị
 
 function addHabit(category, content) {
@@ -430,7 +430,10 @@ function classifyInputIntent(userText) {
     if (/(?:\s)(?:dừng\s+nhạc|tắt\s+nhạc|ngừng\s+nhạc|ngừng\s+phát\s+nhạc|tắt\s+bài\s+hát|stop\s+music)(?=[\s.,?!;:]|$)/i.test(pad)) {
       return 'music_stop';
     }
-    if (/(?:\s)(?:(?:mở|phát|bật|nghe|cho\s+nghe|tìm|hát)\s+(?:giúp\s+|hộ\s+|cho\s+)?(?:mình\s+|tôi\s+|anh\s+|em\s+|bạn\s+|ta\s+)?(?:một\s+|1\s+)?(?:bài\s+hát|bài\s+nhạc|ca\s+khúc|bài|nhạc|mv)|nghe\s+thử\s+bài)(?=[\s.,?!;:]|$)/i.test(pad)) {
+    if (/(?:\s)(?:không\s+biết\s+nghe\s+(?:bài|nhạc)?\s*gì|chưa\s+biết\s+nghe\s+(?:bài|nhạc)?\s*gì|gợi\s+ý\s+(?:bài\s+hát|bài\s+nhạc|bài|nhạc)|đề\s+xuất\s+(?:bài\s+hát|bài|nhạc)|nghe\s+(?:bài|nhạc)?\s*gì\s+(?:bây\s+giờ|cho\s+hay|hay|được|nhỉ|giờ)|chọn\s+(?:giúp\s+|hộ\s+)?(?:mình\s+|tôi\s+)?(?:1\s+|một\s+)?bài|có\s+(?:bài|nhạc)\s+nào\s+(?:hay|vui|buồn|chill|nhẹ|dễ\s+chịu|hợp)|cho\s+chút\s+nhạc|đang\s+(?:buồn|mệt|chán).*?(?:nghe\s+gì|bật\s+gì|nhạc)|bài\s+(?:giống|kiểu\s+như)|nhạc\s+kiểu\s+như)(?=[\s.,?!;:]|$)/i.test(pad)) {
+      return 'music_suggest';
+    }
+    if (/(?:\s)(?:(?:mở|phát|bật|nghe|cho\s+nghe|tìm|hát)\s+(?:giúp\s+|hộ\s+|cho\s+)?(?:mình\s+|tôi\s+|anh\s+|em\s+|bạn\s+|ta\s+)?(?:một\s+|1\s+)?(?:bài\s+hát|bài\s+nhạc|ca\s+khúc|bản\s+nhạc|bài|nhạc|mv)|nghe\s+thử\s+bài|nhạc\s+(?:tết|xuân|chill|buồn|trẻ|bolero|vàng|đỏ|lofi|tập\s+trung|ngủ))(?=[\s.,?!;:]|$)/i.test(pad)) {
       return 'music';
     }
   }
@@ -1026,8 +1029,8 @@ async function searchYouTubeViaPublicApi(cleanQuery) {
         return {
           ok: true,
           videoId,
-          title: first.title || cleanQuery,
-          channel: first.author || 'YouTube',
+          title: decodeHtmlEntities(first.title || cleanQuery),
+          channel: decodeHtmlEntities(first.author || 'YouTube'),
           thumb: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
           url: `https://www.youtube.com/watch?v=${videoId}`
         };
@@ -1053,19 +1056,218 @@ async function searchYouTubeViaPublicApi(cleanQuery) {
 }
 
 
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&#39;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&#x27;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n) || 32));
+}
+
 function cleanMusicQuery(userText) {
   const aiName = String((state && state.aiName) || 'An').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   let q = String(userText || '').trim();
   q = q.replace(new RegExp(`^(?:${aiName}|cam|an)\\s*(?:ơi|à|nhé|nha)?[,\\s]*`, 'i'), '');
-  q = q.replace(/^(?:hãy\s+|làm\s+ơn\s+|thử\s+)?(?:mở|phát|nghe|cho\s+nghe|bật|tìm|hát)\s+/i, '');
-  q = q.replace(/^(?:giúp|hộ|cho)\s+(?:mình|tôi|anh|em|bạn|ta)\s+/i, '');
-  q = q.replace(/^(?:mình|tôi|anh|em|bạn|ta)\s+(?:nghe\s+)?/i, '');
-  q = q.replace(/^(?:một|1)\s+/i, '');
-  q = q.replace(/^(?:bài\s+hát|bài\s+nhạc|ca\s+khúc|nhạc|bài|mv)\s+/i, '');
+  q = q.replace(/^(?:hãy\s+|làm\s+ơn\s+|thử\s+|có\s+thể\s+)?(?:gợi\s+ý|đề\s+xuất|mở|phát|nghe|cho\s+nghe|bật|tìm|hát|chọn)\s+/i, '');
+  q = q.replace(/^(?:giúp|hộ|cho)\s+(?:mình|tôi|anh|em|bạn|ta)\s+(?:nghe\s+|tìm\s+|mở\s+)?/i, '');
+  q = q.replace(/^(?:mình|tôi|anh|em|bạn|ta)\s+(?:muốn\s+|cần\s+)?(?:nghe\s+|tìm\s+|mở\s+)?/i, '');
+  q = q.replace(/^(?:một|1|vài|ít)\s+/i, '');
+  q = q.replace(/^(?:bài\s+hát|bài\s+nhạc|ca\s+khúc|bản\s+nhạc|bài|mv)\s+(?:nào|gì)?\s*/i, '');
+  if (!/^nhạc\s+(?:tết|xuân|trẻ|bolero|vàng|đỏ|buồn|vui|chill|ngủ|dễ\s+ngủ|lofi|acoustic|rap|rock|pop|ballad|thiền|không\s+lời|thiếu\s+nhi|giáng\s+sinh|noel|đám\s+cưới|tập\s+trung|học\s+bài|làm\s+việc|thư\s+giãn|sôi\s+động|remix|hoa|hàn|âu\s+mỹ|us\s*uk|edm|jazz|piano|guitar)(?:\s|$)/i.test(q)) {
+    q = q.replace(/^nhạc\s+(?:nào|gì)?\s*/i, '');
+  }
+  q = q.replace(/^(?:của\s+)/i, '');
   q = q.replace(/\s+(?:trên|qua|ở)\s+(?:youtube\s*music|youtube|ytb|mạng)$/i, '');
-  q = q.replace(/\s+(?:đi\s+bạn|đi\s+nhé|đi\s+nha|nhé|nha|với|đi|luôn|ngay|giúp\s+mình|giúp\s+tôi|cho\s+mình|cho\s+tôi|hộ\s+mình|hộ\s+tôi)[.!?]*$/i, '');
+  q = q.replace(/\s+(?:đi\s+bạn|đi\s+nhé|đi\s+nha|nhé|nha|với|đi|luôn|ngay|giúp\s+mình|giúp\s+tôi|cho\s+mình|cho\s+tôi|hộ\s+mình|hộ\s+tôi|xem\s+nào)[.!?]*$/i, '');
   q = q.replace(/[.!?]+$/g, '').replace(/\s+/g, ' ').trim();
   return q || String(userText || '').trim();
+}
+
+function isVagueMusicSuggestion(userText, cleanQuery) {
+  const low = String(userText || '').toLowerCase();
+  const qLow = String(cleanQuery || '').toLowerCase().trim();
+  if (/gợi\s*ý|đề\s*xuất|bài\s*nào\s*hay|nhạc\s*gì|bài\s*gì|nghe\s*gì|tâm\s*trạng|chọn\s*bài/i.test(low)) return true;
+  if (/^(nhạc\s+)?(buồn|vui|chill|ngủ|dễ\s*ngủ|tập\s*trung|học\s*bài|làm\s*việc|thư\s*giãn|sôi\s*động|tình\s*yêu|yêu\s*đời|mưa|đêm|nhẹ\s*nhàng|ballad|rap|lofi|acoustic)$/i.test(qLow)) return true;
+  return false;
+}
+
+const FALLBACK_MOOD_SONGS = [
+  { rx: /tết|xuân|năm\s*mới/i, picks: ['Đi Về Nhà Đen JustaTee', 'Tết Đong Đầy Kay Trần', 'Chuyện Cũ Bỏ Qua Bích Phương', 'Ngày Xuân Long Phụng Sum Vầy'] },
+  { rx: /buồn|thất\s*tình|tâm\s*trạng|cô\s*đơn|mưa/i, picks: ['Chờ Đợi Có Đáng Sợ Andiez', 'Nàng Thơ Hoàng Dũng', 'Có Chàng Trai Viết Lên Cây Phan Mạnh Quỳnh'] },
+  { rx: /ngủ|dễ\s*ngủ|đêm|êm\s*dịu/i, picks: ['Lối Nhỏ Đen Vâu', 'Ánh Nắng Của Anh Đức Phúc', 'lofi hip hop radio beats to sleep chill'] },
+  { rx: /tập\s*trung|học\s*bài|làm\s*việc|lofi/i, picks: ['lofi hip hop radio beats to relax study to', 'nhạc không lời piano thư giãn tập trung'] },
+  { rx: /sôi\s*động|vui|quẩy|yêu\s*đời|năng\s*lượng/i, picks: ['Hãy Trao Cho Anh Sơn Tùng M-TP', 'Để Mị Nói Cho Mà Nghe Hoàng Thùy Linh', 'Đi Về Nhà Đen JustaTee'] },
+  { rx: /chill|thư\s*giãn|nhẹ\s*nhàng|acoustic/i, picks: ['Mang Tiền Về Cho Mẹ Đen Vâu', 'Sài Gòn Đau Lòng Quá Hứa Kim Tuyền', 'Có Em Đời Bỗng Vui Chillies'] }
+];
+
+function buildMusicContextHint() {
+  const parts = [];
+  const now = new Date();
+  const h = now.getHours();
+  if (h >= 5 && h < 11) parts.push('buổi sáng (ưu tiên năng lượng tích cực, dễ chịu)');
+  else if (h >= 11 && h < 17) parts.push('buổi trưa/chiều (tươi mới, tập trung)');
+  else if (h >= 17 && h < 22) parts.push('buổi tối (thư giãn, chill)');
+  else parts.push('đêm khuya (nhẹ nhàng, êm dịu, dễ ngủ)');
+
+  const month = now.getMonth() + 1;
+  if (month === 1 || month === 2 || month === 12) {
+    parts.push('gần dịp cuối năm/Tết (hợp không khí ấm áp hoặc nhạc xuân nếu người dùng hỏi chung)');
+  }
+
+  if (typeof currentWeather !== 'undefined' && currentWeather && !currentWeather.error) {
+    const wid = Number(currentWeather.weatherId) || 800;
+    const temp = Number(currentWeather.temp);
+    if (wid >= 200 && wid < 600) parts.push('trời đang mưa (hợp ballad/acoustic/lofi)');
+    else if (!Number.isNaN(temp) && temp <= 17) parts.push(`trời lạnh ${Math.round(temp)}°C (hợp nhạc ấm áp)`);
+    else if (!Number.isNaN(temp) && temp >= 31) parts.push(`trời nóng ${Math.round(temp)}°C (hợp nhạc thoáng mát, nhẹ)`);
+  }
+
+  const mt = state && state.musicTaste;
+  if (mt && typeof mt === 'object') {
+    if (Array.isArray(mt.likedArtists) && mt.likedArtists.length) {
+      parts.push(`ca sĩ yêu thích: ${mt.likedArtists.slice(0, 5).join(', ')}`);
+    }
+    if (Array.isArray(mt.likedSongs) && mt.likedSongs.length) {
+      parts.push(`bài đã thích: ${mt.likedSongs.slice(0, 5).join(', ')}`);
+    }
+    if (Array.isArray(mt.dislikedSongs) && mt.dislikedSongs.length) {
+      parts.push(`tránh gợi ý: ${mt.dislikedSongs.slice(0, 8).join(', ')}`);
+    }
+  }
+  return parts.join('; ');
+}
+
+async function suggestRelatedSongTitles(primaryTrack, count = 4) {
+  const title = (primaryTrack && primaryTrack.title) || '';
+  const channel = (primaryTrack && primaryTrack.channel) || '';
+  if (!title) return [];
+  const mt = state && state.musicTaste;
+  const disliked = (mt && Array.isArray(mt.dislikedSongs)) ? mt.dislikedSongs.slice(0, 8) : [];
+  const prompt = `Người dùng đang nghe "${title}" (${channel}). Hãy gợi ý ${count} bài hát KHÁC tên nhưng cùng tâm trạng/thể loại/ca sĩ tương tự để tạo playlist Radio tự động.${disliked.length ? ` KHÔNG chọn: ${disliked.join(', ')}.` : ''} Chỉ trả về JSON mảng thuần gồm chuỗi "Tên bài - Ca sĩ", không giải thích.`;
+  const parseList = (txt) => {
+    const m = String(txt || '').match(/\[\s*[\s\S]*?\]/);
+    if (!m) return [];
+    try {
+      const arr = JSON.parse(m[0]);
+      return Array.isArray(arr) ? arr.map((s) => String(s || '').trim()).filter((s) => s.length >= 3 && s.length <= 70).slice(0, count) : [];
+    } catch (e) {
+      return [];
+    }
+  };
+  const groqKey = ((state && state.groqApiKey) || '').trim();
+  if (groqKey) {
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
+        body: JSON.stringify({
+          model: (state && state.groqModel) || 'llama-3.3-70b-versatile',
+          temperature: 0.7,
+          max_tokens: 180,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const txt = (((data.choices || [])[0] || {}).message || {}).content || '';
+        const list = parseList(txt);
+        if (list.length) return list;
+      }
+    } catch (e) {}
+  }
+  const gemKey = ((state && state.geminiApiKey) || '').trim();
+  if (gemKey) {
+    try {
+      const model = (state && state.geminiModel) || 'gemini-3.8-flash';
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gemKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.7, maxOutputTokens: 180 }
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const txt = (((((data.candidates || [])[0] || {}).content || {}).parts || [])[0] || {}).text || '';
+        const list = parseList(txt);
+        if (list.length) return list;
+      }
+    } catch (e) {}
+  }
+  return [];
+}
+
+async function suggestSongForMood(userText, excludeList = []) {
+  const mt = state && state.musicTaste;
+  const persistentDislikes = (mt && Array.isArray(mt.dislikedSongs)) ? mt.dislikedSongs : [];
+  const excluded = [...new Set([...(Array.isArray(excludeList) ? excludeList : []), ...persistentDislikes].filter(Boolean))].slice(-14);
+  const exNorm = new Set(excluded.map((s) => stripViTones(String(s)).trim()));
+  const excludeNote = excluded.length ? ` KHÔNG chọn lại các bài sau: ${excluded.join(', ')}.` : '';
+  const ctxHint = buildMusicContextHint();
+  const groqKey = ((state && state.groqApiKey) || '').trim();
+  const prompt = `Người dùng nói về nhạc: "${userText}". Ngữ cảnh: ${ctxHint}. Hãy gợi ý ĐÚNG 1 bài hát cụ thể nổi tiếng (ưu tiên V-Pop hoặc quốc tế hợp gu & tâm trạng) để tìm trên YouTube.${excludeNote} Chỉ trả về đúng tên bài hát và ca sĩ trên 1 dòng ngắn gọn, KHÔNG giải thích, KHÔNG dấu ngoặc kép.`;
+  if (groqKey) {
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
+        body: JSON.stringify({
+          model: (state && state.groqModel) || 'llama-3.3-70b-versatile',
+          temperature: 0.7,
+          max_tokens: 40,
+          messages: [{ role: 'user', content: prompt }]
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const txt = (((data.choices || [])[0] || {}).message || {}).content || '';
+        const line = String(txt).split('\n')[0].replace(/["'*`#]/g, '').trim();
+        if (line && line.length >= 4 && line.length <= 70) return line;
+      }
+    } catch (e) {}
+  }
+  const gemKey = ((state && state.geminiApiKey) || '').trim();
+  if (gemKey) {
+    try {
+      const model = (state && state.geminiModel) || 'gemini-3.8-flash';
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(gemKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.7, maxOutputTokens: 40 }
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const txt = (((((data.candidates || [])[0] || {}).content || {}).parts || [])[0] || {}).text || '';
+        const line = String(txt).split('\n')[0].replace(/["'*`#]/g, '').trim();
+        if (line && line.length >= 4 && line.length <= 70) return line;
+      }
+    } catch (e) {}
+  }
+  const isExcluded = (name) => exNorm.has(stripViTones(name).trim());
+  for (const m of FALLBACK_MOOD_SONGS) {
+    if (m.rx.test(userText)) {
+      const avail = m.picks.filter((p) => !isExcluded(p));
+      if (avail.length) return avail[Math.floor(Math.random() * avail.length)];
+      return m.picks[Math.floor(Math.random() * m.picks.length)];
+    }
+  }
+  const defaults = [
+    'Nơi Này Có Anh Sơn Tùng M-TP',
+    'Đi Về Nhà Đen JustaTee',
+    'Nàng Thơ Hoàng Dũng',
+    'Có Em Đời Bỗng Vui Chillies',
+    'Hãy Trao Cho Anh Sơn Tùng M-TP',
+    'Mang Tiền Về Cho Mẹ Đen Vâu'
+  ];
+  const availDef = defaults.filter((p) => !isExcluded(p));
+  return (availDef.length ? availDef : defaults)[Math.floor(Math.random() * (availDef.length || defaults.length))];
 }
 
 function scoreYouTubeCandidate(item, cleanQuery) {
@@ -1107,38 +1309,58 @@ function scoreYouTubeCandidate(item, cleanQuery) {
 }
 
 async function searchYouTubeMusic(userText) {
-  const cleanQuery = cleanMusicQuery(userText);
+  let cleanQuery = cleanMusicQuery(userText);
+  let suggestedReason = '';
+  if (isVagueMusicSuggestion(userText, cleanQuery)) {
+    const suggested = await suggestSongForMood(userText);
+    if (suggested) {
+      suggestedReason = cleanQuery;
+      cleanQuery = suggested;
+    }
+  }
 
-  // 1. Direct YouTube Data API v3 with multi-candidate relevance scoring (0 Gemini quota)
+  // 1. Direct YouTube Data API v3 with embeddable filter & multi-candidate scoring (0 Gemini quota)
   const ytKey = (state.youtubeApiKey || '').trim();
   if (ytKey) {
-    try {
-      const searchQ = /bài|nhạc|mv|audio|lyric|remix|cover|acoustic|live|karaoke/i.test(cleanQuery)
-        ? cleanQuery
-        : `${cleanQuery} official audio`;
-      const apiUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=8&relevanceLanguage=vi&q=${encodeURIComponent(searchQ)}&key=${encodeURIComponent(ytKey)}`;
-      const res = await fetch(apiUrl);
-      if (res.ok) {
-        const data = await res.json();
-        const items = (data && Array.isArray(data.items) ? data.items : []).filter((it) => it && it.id && it.id.videoId);
+    const primaryQ = /bài|nhạc|mv|audio|lyric|remix|cover|acoustic|live|karaoke|lofi|radio|playlist|tết|xuân|bolero/i.test(cleanQuery)
+      ? cleanQuery
+      : `${cleanQuery} official audio`;
+    const queryAttempts = primaryQ === cleanQuery ? [primaryQ] : [primaryQ, cleanQuery];
+    for (const qTry of queryAttempts) {
+      try {
+        const apiUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&regionCode=VN&maxResults=10&relevanceLanguage=vi&q=${encodeURIComponent(qTry)}&key=${encodeURIComponent(ytKey)}`;
+        const res = await fetch(apiUrl);
+        if (res.ok) {
+          const data = await res.json();
+          const items = (data && Array.isArray(data.items) ? data.items : []).filter((it) => it && it.id && it.id.videoId);
         if (items.length > 0) {
           items.sort((a, b) => scoreYouTubeCandidate(b, cleanQuery) - scoreYouTubeCandidate(a, cleanQuery));
-          const item = items[0];
-          const videoId = item.id.videoId;
-          const snip = item.snippet || {};
-          const thumb = (snip.thumbnails && (snip.thumbnails.high || snip.thumbnails.medium || snip.thumbnails.default) || {}).url
-            || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-          return {
-            ok: true,
-            videoId,
-            title: snip.title || cleanQuery,
-            channel: snip.channelTitle || 'YouTube',
-            thumb,
-            url: `https://www.youtube.com/watch?v=${videoId}`
-          };
+          const seenIds = new Set();
+          const queue = [];
+          for (const it of items) {
+            const vid = it.id.videoId;
+            if (seenIds.has(vid)) continue;
+            seenIds.add(vid);
+            const sn = it.snippet || {};
+            const th = (sn.thumbnails && (sn.thumbnails.high || sn.thumbnails.medium || sn.thumbnails.default) || {}).url
+              || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+            queue.push({
+              ok: true,
+              videoId: vid,
+              title: decodeHtmlEntities(sn.title || cleanQuery),
+              channel: decodeHtmlEntities(sn.channelTitle || 'YouTube'),
+              thumb: th,
+              url: `https://www.youtube.com/watch?v=${vid}`
+            });
+            if (queue.length >= 6) break;
+          }
+            if (queue.length > 0) {
+              return { ...queue[0], queue, suggestedReason };
+            }
+          }
         }
-      }
-    } catch (e) {}
+      } catch (e) {}
+    }
   }
 
   // 2. Public YouTube search fallback (0 Gemini quota)
@@ -1311,7 +1533,27 @@ async function buildReply(userText, calledName, imageAttachment = null) {
     return { text: 'Đã tắt nhạc và quay lại giao diện chính rồi nhé.', routeTag: 'YouTube Music' };
   }
 
+  if (intent === 'music_suggest') {
+    let song = await suggestSongForMood(userText, rejectedMusicSuggestions);
+    let verified = await searchYouTubeMusic(song);
+    if ((!verified || !verified.ok) && song) {
+      rejectedMusicSuggestions.push(song);
+      song = await suggestSongForMood(userText, rejectedMusicSuggestions);
+      verified = await searchYouTubeMusic(song);
+    }
+    const displayName = (verified && verified.ok) ? verified.title : song;
+    pendingMusicSuggestion = {
+      moodText: userText,
+      suggestedTitle: displayName,
+      track: (verified && verified.ok) ? verified : null
+    };
+    return {
+      text: `Mình gợi ý bài "${displayName}" nhé! Bạn đồng ý thì bảo mình bật, còn chưa hợp thì cứ nói "bài khác" để mình chọn lại.`,
+      routeTag: 'Gợi ý nhạc'
+    };
+  }
   if (intent === 'music') {
+    pendingMusicSuggestion = null;
     const track = await searchYouTubeMusic(userText);
     if (track.ok) {
       return {

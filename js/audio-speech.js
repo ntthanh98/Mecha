@@ -1,4 +1,4 @@
-// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
+// @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07
 // Âm thanh, nhận diện giọng nói (STT) và tổng hợp giọng nói (TTS)
 
 ttsAudio.playsInline = true;
@@ -12,6 +12,13 @@ let liveAudioCtx = null;
 let liveGainNode = null;
 let liveCompressorNode = null;
 let micVisualizerStream = null;
+let micVisualizerCtx = null;
+let whisperMediaRecorder = null;
+let whisperStream = null;
+let whisperChunks = [];
+let whisperVadTimer = null;
+let whisperMaxTimer = null;
+let whisperVadCtx = null;
 let lastAiSpokeText = '';
 let lastAiSpokeEndedAt = 0;
 
@@ -49,7 +56,7 @@ function pauseRecognitionForSpeech() {
 function resumeRecognitionAfterSpeech(delayMs = 450) {
   lastAiSpokeEndedAt = Date.now();
   setTimeout(() => {
-    if (isMicActive && !isAiSpeaking && !isProcessingReply && recognition) {
+    if (isMicActive && !isAiSpeaking && !isProcessingReply && !isWhisperRecording && !isWhisperTranscribing && recognition) {
       setAudioSessionMode('play-and-record');
       setMicStreamEnabled(true);
       try { recognition.start(); } catch (e) {}
@@ -161,25 +168,103 @@ function refreshAwakeTimeout() {
   }, 60000);
 }
 
-function isCallingAiName(text) {
-  const lower = text.toLowerCase().trim();
-  const plain = stripViTones(text);
-  const aiLower = state.aiName.toLowerCase().trim();
-  const aiPlain = stripViTones(state.aiName);
-  if (
-    lower === aiLower ||
-    lower.includes(`${aiLower} ơi`) ||
-    lower.includes(`chào ${aiLower}`) ||
-    lower.includes(`này ${aiLower}`) ||
-    lower.includes(`alo ${aiLower}`) ||
-    lower.startsWith(`${aiLower} `) ||
-    plain.includes(`${aiPlain} oi`) ||
-    plain.includes(`chao ${aiPlain}`)
-  ) return true;
+function getAiNameAliases() {
+  const aiPlain = stripViTones((state && state.aiName) || 'an').trim();
+  const aliases = new Set([aiPlain]);
   if (aiPlain === 'an') {
-    return plain === 'an' || plain === 'anh' || plain.includes('anh oi') || plain.includes('an oi');
+    ['anh', 'an', 'en', 'a n'].forEach((a) => aliases.add(a));
+  } else if (aiPlain === 'cam') {
+    ['cam', 'kam', 'cám', 'căm', 'cằm', 'ca m'].forEach((a) => aliases.add(stripViTones(a)));
+  }
+  return Array.from(aliases).filter(Boolean);
+}
+
+function isCallingAiName(text) {
+  const lower = String(text || '').toLowerCase().trim();
+  const plain = stripViTones(lower).replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (!plain) return false;
+  const aiLower = ((state && state.aiName) || 'An').toLowerCase().trim();
+  const aiPlain = stripViTones(aiLower);
+  const aliases = getAiNameAliases();
+  if (lower === aiLower || lower.startsWith(`${aiLower} `)) return true;
+  if (plain === aiPlain || plain.startsWith(`${aiPlain} `)) return true;
+  for (const a of aliases) {
+    if (
+      plain === a ||
+      plain.includes(`${a} oi`) ||
+      plain.includes(`chao ${a}`) ||
+      plain.includes(`nay ${a}`) ||
+      plain.includes(`alo ${a}`) ||
+      plain.includes(`hey ${a}`)
+    ) return true;
   }
   return false;
+}
+
+function normalizeVietnameseTranscript(text) {
+  let out = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!out) return '';
+  const aiName = ((state && state.aiName) || 'An').trim();
+  const aiPlain = stripViTones(aiName);
+  if (aiPlain === 'cam') {
+    out = out.replace(/^(cám|căm|cằm|kam|ca m)(\s+ơi\b|\s*[,.!?]|\s+)/i, `${aiName}$2`);
+  } else if (aiPlain === 'an') {
+    out = out.replace(/^(ăn|en|a n)(\s+ơi\b|\s*[,.!?]|\s+)/i, `${aiName}$2`);
+  }
+  return out;
+}
+
+function getInterimCommitDelay(text) {
+  const base = Math.min(3500, Math.max(1400, Number((state && state.sttSilenceMs) || 2100)));
+  const clean = String(text || '').trim();
+  if (!clean) return base;
+  if (/[.!?]$/.test(clean)) return Math.max(1350, base - 350);
+  const words = clean.split(/\s+/).length;
+  if (words <= 2) return Math.min(3500, base + 250);
+  if (words >= 9) return Math.max(1500, base - 200);
+  return base;
+}
+
+function pickBestSpeechAlternative(result) {
+  if (!result || !result.length) return { transcript: '', confidence: 0 };
+  let best = null;
+  let bestScore = -1;
+  for (let j = 0; j < result.length; j++) {
+    const alt = result[j];
+    const t = alt && alt.transcript ? String(alt.transcript).trim() : '';
+    if (!t) continue;
+    const conf = typeof alt.confidence === 'number' ? alt.confidence : 0;
+    const hasWake = isCallingAiName(t);
+    // Filter very low-confidence noise when multiple alternatives exist or no wake word
+    if (conf > 0 && conf < 0.25 && !hasWake && result.length > 1) continue;
+    let score = (conf > 0 ? conf * 100 : 60) - j * 4 + (hasWake ? 28 : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = { transcript: t, confidence: conf };
+    }
+  }
+  if (!best && result[0] && result[0].transcript) {
+    return { transcript: String(result[0].transcript).trim(), confidence: Number(result[0].confidence) || 0 };
+  }
+  return best || { transcript: '', confidence: 0 };
+}
+
+function isWhisperHallucination(text) {
+  const clean = String(text || '').trim();
+  if (!clean || !/[\p{L}\p{N}]/u.test(clean)) return true;
+  const low = clean.toLowerCase();
+  const junkPatterns = [
+    'cảm ơn các bạn đã theo dõi',
+    'cảm ơn đã xem video',
+    'hãy subscribe cho kênh',
+    'đăng ký kênh',
+    'subtitles by',
+    'thank you for watching',
+    'thanks for watching',
+    'amara.org',
+    'mbc 뉴스'
+  ];
+  return junkPatterns.some((p) => low.includes(p)) && clean.length < 70;
 }
 
 
@@ -691,8 +776,9 @@ async function speakText(text, opts = {}) {
 
 function commitInterimFallback() {
   clearTimeout(interimCommitTimer);
-  const pending = lastInterimText.trim();
-  if (!pending || isAiSpeaking || isProcessingReply || isLikelyAiEcho(pending)) return;
+  const pendingRaw = lastInterimText.trim();
+  const pending = normalizeVietnameseTranscript(pendingRaw);
+  if (!pending || isAiSpeaking || isProcessingReply || isWhisperRecording || isLikelyAiEcho(pending)) return;
   lastInterimText = '';
   lastCommittedInterim = pending;
   lastCommittedAt = Date.now();
@@ -704,19 +790,319 @@ function commitInterimFallback() {
   handleSpokenInput(pending);
 }
 
+function updateWhisperButtonUi() {
+  const btn = document.getElementById('btnWhisperMic');
+  if (!btn) return;
+  if (isWhisperRecording) {
+    btn.className = 'p-2 rounded-full border border-rose-400/80 bg-rose-500/30 text-rose-100 animate-pulse transition shrink-0';
+    btn.title = 'Đang ghi âm Groq Whisper — chạm để gửi ngay';
+  } else if (isWhisperTranscribing) {
+    btn.className = 'p-2 rounded-full border border-amber-400/70 bg-amber-500/20 text-amber-200 transition shrink-0';
+    btn.title = 'Đang nhận diện giọng nói...';
+  } else {
+    btn.className = 'p-2 rounded-full border border-emerald-500/25 bg-slate-900/70 text-emerald-300/80 hover:text-emerald-200 hover:border-emerald-400/60 transition shrink-0';
+    btn.title = 'Ghi âm bằng Groq Whisper (chuẩn tiếng Việt)';
+  }
+}
+
+function getBestAudioMimeType() {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (const m of candidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(m)) return m;
+    } catch (e) {}
+  }
+  return '';
+}
+
+function cleanupWhisperResources() {
+  clearInterval(whisperVadTimer);
+  clearTimeout(whisperMaxTimer);
+  whisperVadTimer = null;
+  whisperMaxTimer = null;
+  if (whisperVadCtx) {
+    try { whisperVadCtx.close(); } catch (e) {}
+    whisperVadCtx = null;
+  }
+  if (whisperStream) {
+    try { whisperStream.getTracks().forEach((t) => t.stop()); } catch (e) {}
+    whisperStream = null;
+  }
+  whisperMediaRecorder = null;
+}
+
+function buildWhisperPrompt() {
+  const aiName = ((state && state.aiName) || 'An').trim();
+  const userName = ((state && state.userName) || '').trim();
+  const city = ((state && state.defaultCity) || '').trim();
+  const parts = [`Hội thoại tiếng Việt với trợ lý AI tên ${aiName}`];
+  if (userName && userName.toLowerCase() !== 'bạn') {
+    parts.push(`người dùng tên ${userName}`);
+  }
+  if (city) {
+    parts.push(`khu vực ${city}`);
+  }
+  const memItems = [];
+  if (state && Array.isArray(state.learnings)) {
+    state.learnings.slice(-4).forEach((item) => {
+      const txt = typeof item === 'string' ? item : (item && (item.note || item.text || item.topic) || '');
+      const clean = String(txt).replace(/\s+/g, ' ').trim();
+      if (clean && clean.length <= 40) memItems.push(clean);
+    });
+  }
+  if (memItems.length) {
+    parts.push(`từ khóa hay dùng: ${memItems.join(', ')}`);
+  }
+  parts.push('giữ đúng dấu tiếng Việt.');
+  return parts.join('; ').slice(0, 260);
+}
+
+async function transcribeWithGroqWhisper(blob) {
+  const key = ((state && state.groqApiKey) || '').trim();
+  if (!key) throw new Error('Thiếu Groq API Key');
+  const mime = (blob && blob.type) || 'audio/webm';
+  const ext = mime.includes('mp4') ? 'mp4' : (mime.includes('ogg') ? 'ogg' : 'webm');
+  const model = (state && state.whisperModel === 'whisper-large-v3')
+    ? 'whisper-large-v3'
+    : 'whisper-large-v3-turbo';
+  const form = new FormData();
+  form.append('file', blob, `voice.${ext}`);
+  form.append('model', model);
+  form.append('language', 'vi');
+  form.append('temperature', '0');
+  form.append('response_format', 'json');
+  form.append('prompt', buildWhisperPrompt());
+
+  const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${key}` },
+    body: form
+  });
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`Groq Whisper (${res.status}): ${errText.slice(0, 120)}`);
+  }
+  const data = await res.json();
+  return normalizeVietnameseTranscript((data && data.text) || '');
+}
+
+function stopWhisperRecording() {
+  if (!isWhisperRecording) return;
+  isWhisperRecording = false;
+  clearInterval(whisperVadTimer);
+  clearTimeout(whisperMaxTimer);
+  whisperVadTimer = null;
+  whisperMaxTimer = null;
+  updateWhisperButtonUi();
+  if (whisperMediaRecorder && whisperMediaRecorder.state !== 'inactive') {
+    try { whisperMediaRecorder.stop(); } catch (e) { cleanupWhisperResources(); }
+  } else {
+    cleanupWhisperResources();
+  }
+}
+
+async function startWhisperRecording() {
+  const key = ((state && state.groqApiKey) || '').trim();
+  if (!key) {
+    if (typeof showToast === 'function') showToast('Hãy nhập Groq API Key trong Cài đặt → API Keys để dùng Whisper.');
+    return false;
+  }
+  if ((state && state.sttProvider) === 'browser') {
+    if (typeof showToast === 'function') showToast('Đang chọn STT "Chỉ trình duyệt". Đổi sang Tự động hoặc Groq Whisper trong Cài đặt.');
+    return false;
+  }
+  if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (typeof showToast === 'function') showToast('Trình duyệt không hỗ trợ ghi âm MediaRecorder.');
+    return false;
+  }
+  if (isWhisperRecording) {
+    stopWhisperRecording();
+    return true;
+  }
+  if (typeof isReaderPlaying !== 'undefined' && isReaderPlaying && typeof stopReaderPlayback === 'function') {
+    stopReaderPlayback();
+  }
+  if (typeof stopAllSpeech === 'function') stopAllSpeech();
+  pauseRecognitionForSpeech();
+  setAudioSessionMode('play-and-record');
+
+  try {
+    whisperStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
+  } catch (e) {
+    if (typeof showToast === 'function') showToast('Không thể truy cập micro. Hãy cấp quyền micro cho trình duyệt.');
+    resumeRecognitionAfterSpeech(300);
+    return false;
+  }
+
+  whisperChunks = [];
+  const mime = getBestAudioMimeType();
+  // Speech band-pass filtering (85Hz high-pass + 7.8kHz low-pass) to cut fan/wind/rumble noise
+  let streamToRecord = whisperStream;
+  let vadAnalyser = null;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (Ctx) {
+    try {
+      whisperVadCtx = new Ctx();
+      if (whisperVadCtx.state === 'suspended') {
+        whisperVadCtx.resume().catch(() => {});
+      }
+      const src = whisperVadCtx.createMediaStreamSource(whisperStream);
+      const hp = whisperVadCtx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 85;
+      const lp = whisperVadCtx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 7800;
+      vadAnalyser = whisperVadCtx.createAnalyser();
+      vadAnalyser.fftSize = 512;
+      src.connect(hp);
+      hp.connect(lp);
+      lp.connect(vadAnalyser);
+      if (typeof whisperVadCtx.createMediaStreamDestination === 'function') {
+        const dest = whisperVadCtx.createMediaStreamDestination();
+        lp.connect(dest);
+        if (dest.stream && dest.stream.getAudioTracks().length > 0) {
+          streamToRecord = dest.stream;
+        }
+      }
+    } catch (e) {
+      streamToRecord = whisperStream;
+      vadAnalyser = null;
+    }
+  }
+  try {
+    whisperMediaRecorder = mime ? new MediaRecorder(streamToRecord, { mimeType: mime }) : new MediaRecorder(streamToRecord);
+  } catch (e) {
+    whisperMediaRecorder = new MediaRecorder(whisperStream);
+  }
+
+  whisperMediaRecorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) whisperChunks.push(ev.data);
+  };
+
+  whisperMediaRecorder.onstop = async () => {
+    const chunks = whisperChunks.slice();
+    const recMime = (whisperMediaRecorder && whisperMediaRecorder.mimeType) || mime || 'audio/webm';
+    cleanupWhisperResources();
+    const el = document.getElementById('interimTranscript');
+    if (!chunks.length) {
+      if (el) el.textContent = '';
+      resumeRecognitionAfterSpeech(350);
+      return;
+    }
+    const blob = new Blob(chunks, { type: recMime });
+    if (blob.size < 1200) {
+      if (el) el.textContent = '';
+      resumeRecognitionAfterSpeech(350);
+      return;
+    }
+    isWhisperTranscribing = true;
+    updateWhisperButtonUi();
+    if (el) el.textContent = 'Đang nhận diện bằng Groq Whisper...';
+    try {
+      const text = await transcribeWithGroqWhisper(blob);
+      if (el) el.textContent = '';
+      isWhisperTranscribing = false;
+      updateWhisperButtonUi();
+      if (!text || isWhisperHallucination(text)) {
+        if (typeof showToast === 'function') showToast('Chưa nghe rõ giọng nói, bạn thử nói lại nhé.');
+        resumeRecognitionAfterSpeech(350);
+        return;
+      }
+      isConversationAwake = true;
+      manualMicMode = true;
+      handleSpokenInput(text);
+    } catch (err) {
+      isWhisperTranscribing = false;
+      updateWhisperButtonUi();
+      if (el) el.textContent = '';
+      if (typeof showToast === 'function') showToast((err && err.message) || 'Lỗi nhận diện Groq Whisper.');
+      resumeRecognitionAfterSpeech(450);
+    }
+  };
+
+  isWhisperRecording = true;
+  updateWhisperButtonUi();
+  const el = document.getElementById('interimTranscript');
+  if (el) el.textContent = 'Đang nghe (Groq Whisper)...';
+  setVisualMode('listening');
+  whisperMediaRecorder.start(250);
+
+  // Adaptive Noise Floor VAD: calibrate ambient noise over first 300ms (2 ticks), then auto-stop after 1.6s silence
+  if (vadAnalyser) {
+    try {
+      const data = new Uint8Array(vadAnalyser.fftSize);
+      let hasSpoken = false;
+      let lastLoudAt = Date.now();
+      let calibTicks = 0;
+      let calibSum = 0;
+      let speechThreshold = 0.032;
+      whisperVadTimer = setInterval(() => {
+        if (!isWhisperRecording) return;
+        vadAnalyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i++) {
+          const v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        if (calibTicks < 2) {
+          calibSum += rms;
+          calibTicks += 1;
+          if (calibTicks === 2) {
+            const noiseFloor = calibSum / 2;
+            speechThreshold = Math.max(0.024, Math.min(0.11, noiseFloor * 2.6 + 0.014));
+          }
+          return;
+        }
+        if (rms > speechThreshold) {
+          hasSpoken = true;
+          lastLoudAt = Date.now();
+        } else if (hasSpoken && Date.now() - lastLoudAt > 1600) {
+          stopWhisperRecording();
+        }
+      }, 150);
+    } catch (e) {}
+  }
+
+  whisperMaxTimer = setTimeout(() => {
+    if (isWhisperRecording) stopWhisperRecording();
+  }, 25000);
+  return true;
+}
+
+function toggleWhisperRecording() {
+  if (isWhisperRecording) stopWhisperRecording();
+  else startWhisperRecording();
+}
+
 async function startMicAndSpeech() {
   if (!isIOS && typeof navigator !== 'undefined' && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      micVisualizerStream = stream;
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx) {
-        const ctx = new Ctx();
-        const src = ctx.createMediaStreamSource(stream);
-        audioAnalyser = ctx.createAnalyser();
-        audioAnalyser.fftSize = 64;
-        freqData = new Uint8Array(audioAnalyser.frequencyBinCount);
-        src.connect(audioAnalyser);
+      const hasLiveTrack = micVisualizerStream && micVisualizerStream.getAudioTracks().some((t) => t.readyState === 'live');
+      if (!hasLiveTrack) {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        micVisualizerStream = stream;
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) {
+          if (!micVisualizerCtx) micVisualizerCtx = new Ctx();
+          if (micVisualizerCtx.state === 'suspended') {
+            micVisualizerCtx.resume().catch(() => {});
+          }
+          const src = micVisualizerCtx.createMediaStreamSource(stream);
+          audioAnalyser = micVisualizerCtx.createAnalyser();
+          audioAnalyser.fftSize = 64;
+          freqData = new Uint8Array(audioAnalyser.frequencyBinCount);
+          src.connect(audioAnalyser);
+        }
+      } else {
+        setMicStreamEnabled(true);
+        if (micVisualizerCtx && micVisualizerCtx.state === 'suspended') {
+          micVisualizerCtx.resume().catch(() => {});
+        }
       }
     } catch (e) {}
   }
@@ -731,8 +1117,9 @@ async function startMicAndSpeech() {
     recognition.lang = 'vi-VN';
     recognition.continuous = !isIOS;
     recognition.interimResults = true;
+    try { recognition.maxAlternatives = 3; } catch (e) {}
     recognition.onresult = (event) => {
-      if (isAiSpeaking || isProcessingReply) {
+      if (isAiSpeaking || isProcessingReply || isWhisperRecording || isWhisperTranscribing) {
         clearTimeout(interimCommitTimer);
         lastInterimText = '';
         return;
@@ -742,12 +1129,15 @@ async function startMicAndSpeech() {
       let finalStr = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const r = event.results[i];
-        if (r.isFinal) finalStr += r[0].transcript + ' ';
-        else interim += r[0].transcript;
+        const picked = pickBestSpeechAlternative(r);
+        if (!picked.transcript) continue;
+        if (r.isFinal) finalStr += picked.transcript + ' ';
+        else interim += picked.transcript + ' ';
       }
+      interim = interim.trim();
       const el = document.getElementById('interimTranscript');
       if (finalStr.trim()) {
-        const cleanFinal = finalStr.trim();
+        const cleanFinal = normalizeVietnameseTranscript(finalStr.trim());
         clearTimeout(interimCommitTimer);
         lastInterimText = '';
         if (el) el.textContent = '';
@@ -766,12 +1156,15 @@ async function startMicAndSpeech() {
       lastInterimText = interim;
       if (el) el.textContent = interim ? `"${interim}"` : '';
       clearTimeout(interimCommitTimer);
-      if (interim.trim()) {
-        interimCommitTimer = setTimeout(commitInterimFallback, 1300);
+      if (interim) {
+        interimCommitTimer = setTimeout(commitInterimFallback, getInterimCommitDelay(interim));
       }
     };
     recognition.onerror = (err) => {
       const code = err && err.error ? err.error : '';
+      if (code === 'no-speech' || code === 'aborted') {
+        return;
+      }
       if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') {
         isMicActive = false;
         setVisualMode('idle', 'Chạm vào đây để cấp quyền micro');
@@ -784,12 +1177,12 @@ async function startMicAndSpeech() {
       }
     };
     recognition.onend = () => {
-      if (lastInterimText.trim() && !isAiSpeaking && !isProcessingReply) {
+      if (lastInterimText.trim() && !isAiSpeaking && !isProcessingReply && !isWhisperRecording && !isWhisperTranscribing) {
         commitInterimFallback();
       }
-      if (isMicActive && !isAiSpeaking && !isProcessingReply) {
+      if (isMicActive && !isAiSpeaking && !isProcessingReply && !isWhisperRecording && !isWhisperTranscribing) {
         setTimeout(() => {
-          if (isMicActive && !isAiSpeaking && !isProcessingReply) {
+          if (isMicActive && !isAiSpeaking && !isProcessingReply && !isWhisperRecording && !isWhisperTranscribing) {
             try { recognition.start(); } catch (e) {
               isMicActive = false;
               setVisualMode('idle', `Chạm vào đây để bật micro gọi "${state.aiName}"`);

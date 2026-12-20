@@ -1,4 +1,4 @@
-<!-- @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07 -->
+<!-- @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07 -->
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -9,16 +9,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="An AI" />
   <meta name="theme-color" content="#030712" />
-  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261220e" />
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261220e" />
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261220e" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261220e" />
+  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261220j" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261220j" />
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261220j" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261220j" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=20261220e" />
+  <link rel="stylesheet" href="css/style.css?v=20261220j" />
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none">
 
@@ -261,19 +261,42 @@
           <span class="eq-bar eq-center flex-1 h-3 rounded-full bg-teal-300/75" style="animation-delay:0.09s"></span>
         </div>
 
-        <div class="flex items-center gap-2">
-          <button id="btnMusicPlayPause" type="button" class="flex-1 py-2 px-3 rounded-xl bg-cyan-500/20 border border-cyan-400/45 text-cyan-100 text-xs font-semibold hover:bg-cyan-500/30 transition flex items-center justify-center gap-1.5">
+        <div class="space-y-1">
+          <div class="flex items-center gap-2 text-[10px] font-mono text-cyan-200/80">
+            <span id="musicCurrentTime" class="w-9 text-left tabular-nums">00:00</span>
+            <input id="musicProgressRange" type="range" min="0" max="100" value="0" step="1" class="flex-1 h-1.5 accent-cyan-400 cursor-pointer bg-slate-800 rounded-full" aria-label="Tua nhạc" />
+            <span id="musicDuration" class="w-9 text-right tabular-nums">00:00</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5">
+          <button id="btnMusicPrev" type="button" title="Bài trước" class="p-2 rounded-xl bg-slate-900/90 border border-cyan-500/25 text-cyan-200 hover:bg-cyan-950/60 transition flex items-center justify-center shrink-0">
+            <i data-lucide="skip-back" class="w-3.5 h-3.5"></i>
+          </button>
+          <button id="btnMusicPlayPause" type="button" class="flex-1 py-2 px-2.5 rounded-xl bg-cyan-500/20 border border-cyan-400/45 text-cyan-100 text-xs font-semibold hover:bg-cyan-500/30 transition flex items-center justify-center gap-1.5">
             <i data-lucide="pause" class="w-3.5 h-3.5"></i>
             <span id="musicPlayPauseLabel">Tạm dừng</span>
           </button>
-          <button id="btnMusicStop" type="button" class="py-2 px-3 rounded-xl bg-slate-900/90 border border-cyan-500/25 text-slate-200 text-xs font-semibold hover:bg-slate-800 transition flex items-center justify-center gap-1.5">
-            <i data-lucide="square" class="w-3.5 h-3.5"></i>
-            <span>Dừng</span>
+          <button id="btnMusicNext" type="button" title="Bài tiếp theo" class="p-2 rounded-xl bg-slate-900/90 border border-cyan-500/25 text-cyan-200 hover:bg-cyan-950/60 transition flex items-center justify-center shrink-0">
+            <i data-lucide="skip-forward" class="w-3.5 h-3.5"></i>
           </button>
-          <a id="btnMusicExternal" href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" class="py-2 px-3 rounded-xl bg-slate-900/90 border border-cyan-500/25 text-cyan-300 text-xs font-semibold hover:bg-cyan-950/60 transition flex items-center justify-center gap-1">
+          <button id="btnMusicRepeat" type="button" title="Chế độ lặp: Tắt" class="p-2 rounded-xl bg-slate-900/90 border border-cyan-500/25 text-slate-300 hover:text-cyan-200 hover:bg-cyan-950/60 transition flex items-center justify-center shrink-0">
+            <i data-lucide="repeat" class="w-3.5 h-3.5"></i>
+          </button>
+          <button id="btnMusicStop" type="button" title="Dừng & đóng nhạc" class="p-2 rounded-xl bg-slate-900/90 border border-cyan-500/25 text-slate-200 hover:bg-slate-800 transition flex items-center justify-center shrink-0">
+            <i data-lucide="square" class="w-3.5 h-3.5"></i>
+          </button>
+          <a id="btnMusicExternal" href="https://www.youtube.com" target="_blank" rel="noopener noreferrer" title="Mở trên YouTube" class="p-2 rounded-xl bg-slate-900/90 border border-cyan-500/25 text-cyan-300 hover:bg-cyan-950/60 transition flex items-center justify-center shrink-0">
             <i data-lucide="external-link" class="w-3.5 h-3.5"></i>
-            <span>Mở ngoài</span>
           </a>
+        </div>
+
+        <div id="musicQueueWrap" class="hidden pt-0.5 space-y-1">
+          <div class="flex items-center justify-between text-[10px] text-slate-400 px-0.5">
+            <span>Hàng đợi phát nhạc</span>
+            <span class="text-cyan-300/80">Chạm để đổi bản khác</span>
+          </div>
+          <div id="musicQueueList" class="flex gap-1.5 overflow-x-auto sci-scroll pb-1"></div>
         </div>
       </div>
 
@@ -361,6 +384,9 @@
       </div>
       <form id="manualChatForm" class="px-2.5 pb-2 pt-0.5 flex items-center gap-1.5 shrink-0">
         <input id="manualChatInput" type="text" placeholder="Nhập tin nhắn..." class="flex-1 min-w-0 rounded-full border border-cyan-500/15 bg-slate-900/65 px-3.5 py-2 text-xs text-cyan-100 placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/60" />
+        <button id="btnWhisperMic" type="button" title="Ghi âm bằng Groq Whisper (chuẩn tiếng Việt)" class="p-2 rounded-full border border-emerald-500/25 bg-slate-900/70 text-emerald-300/80 hover:text-emerald-200 hover:border-emerald-400/60 transition shrink-0">
+          <i data-lucide="audio-waveform" class="w-4 h-4"></i>
+        </button>
         <button id="btnMicToggle" type="button" title="Bật/tắt chế độ nói trực tiếp (không cần gọi An)" class="p-2 rounded-full border border-cyan-500/20 bg-slate-900/70 text-cyan-300/75 hover:text-cyan-200 hover:border-cyan-400/50 transition shrink-0">
           <i data-lucide="mic" class="w-4 h-4"></i>
         </button>
@@ -647,6 +673,27 @@
 
             <p class="text-[10px] text-slate-400 leading-snug">Mẹo: Chọn <b class="text-cyan-300">Flash v2.5</b> hoặc <b class="text-cyan-300">Eleven v3</b> để phát âm chuẩn Tiếng Việt (Multilingual v2 không hỗ trợ tiếng Việt). Nếu dùng ElevenLabs Free, hãy thêm sẵn 2–3 giọng Việt vào My Voices rồi bấm tải lại.</p>
           </div>
+
+          <div class="settings-card space-y-2">
+            <div class="flex items-center gap-2 text-xs font-semibold text-cyan-300">
+              <i data-lucide="audio-waveform" class="w-3.5 h-3.5"></i>
+              <span>Nhận diện giọng nói (STT)</span>
+            </div>
+            <select id="selectSttProvider" class="settings-input">
+              <option value="auto">Tự động (Trình duyệt rảnh tay + Groq Whisper khi bấm ghi âm)</option>
+              <option value="groq">Ưu tiên Groq Whisper</option>
+              <option value="browser">Chỉ trình duyệt (Web Speech API · 0đ)</option>
+            </select>
+            <select id="selectWhisperModel" class="settings-input">
+              <option value="whisper-large-v3-turbo">Whisper Large v3 Turbo (Nhanh, độ trễ thấp)</option>
+              <option value="whisper-large-v3">Whisper Large v3 (Chậm hơn chút · Chuẩn dấu nhất)</option>
+            </select>
+            <div class="flex items-center justify-between gap-2 text-[11px] text-slate-300">
+              <label for="inputSttSilenceMs">Chờ ngắt câu (ms):</label>
+              <input id="inputSttSilenceMs" type="number" min="1400" max="3500" step="100" value="2100" class="settings-input w-24 py-1 text-center" />
+            </div>
+            <p class="text-[10px] text-slate-400 leading-snug">Nút sóng âm ở thanh chat dùng <b>Groq Whisper</b> (cần Groq API Key ở tab API Keys) và tự dừng sau 1,6 giây im lặng.</p>
+          </div>
         </div>
 
         <!-- TAB 2: API Keys (Gom mọi API Key vào một chỗ) -->
@@ -891,11 +938,11 @@
     <span id="toastText"></span>
   </div>
 
-  <script defer src="js/config.js?v=20261220e"></script>
-  <script defer src="js/sync.js?v=20261220e"></script>
-  <script defer src="js/visuals-3d.js?v=20261220e"></script>
-  <script defer src="js/audio-speech.js?v=20261220e"></script>
-  <script defer src="js/ai-services.js?v=20261220e"></script>
-  <script defer src="js/app.js?v=20261220e"></script>
+  <script defer src="js/config.js?v=20261220j"></script>
+  <script defer src="js/sync.js?v=20261220j"></script>
+  <script defer src="js/visuals-3d.js?v=20261220j"></script>
+  <script defer src="js/audio-speech.js?v=20261220j"></script>
+  <script defer src="js/ai-services.js?v=20261220j"></script>
+  <script defer src="js/app.js?v=20261220j"></script>
 </body>
 </html>

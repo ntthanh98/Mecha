@@ -1,6 +1,6 @@
-// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
+// @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07
 // Service Worker cho PWA An AI (tối ưu iPhone & Desktop: luôn ưu tiên bản mới nhất khi có mạng)
-const CACHE_NAME = 'an-ai-pwa-v20261220e';
+const CACHE_NAME = 'an-ai-pwa-v20261220j';
 const APP_SHELL = [
   './',
   './index.html',

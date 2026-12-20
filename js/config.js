@@ -1,4 +1,4 @@
-// @version v2026.12.20-audit2 | @updated 2026-12-20 02:03+07
+// @version v2026.12.20-music-ai | @updated 2026-12-20 14:44+07
 // Cấu hình mặc định, trạng thái toàn cục và hàm tiện ích
 
 const STORAGE_KEY = 'an_jarvis_companion_v1';
@@ -20,6 +20,9 @@ const DEFAULT_STATE = {
   voiceRate: 0.96,
   voicePitch: 1.03,
   ttsProvider: 'auto',
+  sttProvider: 'auto',
+  sttSilenceMs: 2100,
+  whisperModel: 'whisper-large-v3-turbo',
   edgeTtsUrl: '/api/edge-tts',
   edgeTtsVoice: 'vi-VN-HoaiMyNeural',
   azureSpeechKey: '',
@@ -44,7 +47,8 @@ const DEFAULT_STATE = {
   messages: [],
   storyIndex: 0,
   jokeIndex: 0,
-  reader: { title: '', text: '', chunkIndex: 0, sleepMinutes: 0 }
+  reader: { title: '', text: '', chunkIndex: 0, sleepMinutes: 0 },
+  musicTaste: { likedSongs: [], dislikedSongs: [], likedArtists: [], recentPlayed: [] }
 };
 
 const PERSONALITY_LABELS = {
@@ -80,6 +84,10 @@ let lastHandledText = '';
 let lastHandledAt = 0;
 let isProcessingReply = false;
 let lastRecPausedAt = 0;
+let isWhisperRecording = false;
+let isWhisperTranscribing = false;
+let pendingMusicSuggestion = null;
+let rejectedMusicSuggestions = [];
 let pendingImageAttachment = null;
 let userTurnCountSinceMemory = 0;
 const ttsAudio = new Audio();
