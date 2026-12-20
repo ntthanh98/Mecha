@@ -1,4 +1,4 @@
-// @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07
+// @version v2026.12.20-bargain-ui | @updated 2026-12-20 21:01+07
 // Vercel Serverless Function: Proxy miễn phí Microsoft Edge Neural TTS (Hoài My / Nam Minh)
 // Đã đi kèm package.json cài sẵn `msedge-tts` (^2.1.1) — đẩy cả thư mục lên Vercel là tự chạy.
 export default async function handler(req, res) {

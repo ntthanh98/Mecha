@@ -1,4 +1,4 @@
-// @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07
+// @version v2026.12.20-bargain-ui | @updated 2026-12-20 21:01+07
 // Vercel Serverless Function: Tải và bóc tách văn bản truyện sạch từ URL người dùng gán
 
 function isBlockedHostname(hostname) {
