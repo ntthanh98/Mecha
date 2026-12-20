@@ -1,4 +1,4 @@
-// @version v2026.12.20-bargain-ui | @updated 2026-12-20 21:01+07
+// @version v2026.12.21-tools-fix | @updated 2026-12-21 00:16+07
 // Giao diện hội thoại, bộ nhớ và khởi tạo ứng dụng
 
 function createMessageNode(m) {
@@ -1474,14 +1474,39 @@ function updateBargainStylePills() {
   });
 }
 
+function closeHeaderToolsMenu() {
+  const menu = document.getElementById('headerToolsMenu');
+  const btn = document.getElementById('btnHeaderTools');
+  if (menu) menu.classList.add('hidden');
+  if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+function applyHeaderLayout(mode) {
+  const layout = mode === 'tray' ? 'tray' : 'compact';
+  const btnCam = document.getElementById('btnOpenCamera');
+  const btnTools = document.getElementById('btnHeaderTools');
+  const btnMemShort = document.getElementById('btnHeaderMemoryShortcut');
+  const tray = document.getElementById('quickToolsTray');
+  if (btnCam) btnCam.classList.toggle('hidden', layout === 'tray');
+  if (btnTools) btnTools.classList.toggle('hidden', layout === 'tray');
+  if (btnMemShort) btnMemShort.classList.toggle('hidden', layout !== 'tray');
+  if (tray) tray.classList.toggle('hidden', layout !== 'tray');
+  if (layout === 'tray') closeHeaderToolsMenu();
+}
+
 function updateBargainUi() {
   const modal = document.getElementById('bargainModal');
   const btn = document.getElementById('btnBargainMode');
   if (modal) modal.classList.toggle('hidden', !isBargainMode);
   if (btn) {
     btn.className = isBargainMode
-      ? 'p-2 rounded-xl border border-amber-400/80 bg-amber-500/25 text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.35)] transition'
-      : 'p-2 rounded-xl border border-amber-500/30 bg-slate-900/80 text-amber-300/85 hover:text-amber-200 hover:border-amber-400/60 transition';
+      ? 'flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border border-amber-400/80 bg-amber-500/25 text-amber-100 shadow-[0_0_16px_rgba(245,158,11,0.35)] transition'
+      : 'flex flex-col items-center justify-center gap-1.5 py-3 px-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 hover:bg-amber-500/20 hover:border-amber-400/60 transition';
+  }
+  const trayBargain = document.querySelector('[data-quick-tool="bargain"]');
+  if (trayBargain) {
+    trayBargain.classList.toggle('border-amber-400/80', isBargainMode);
+    trayBargain.classList.toggle('bg-amber-500/25', isBargainMode);
   }
   updateBargainStylePills();
   if (window.lucide) window.lucide.createIcons();
@@ -1534,18 +1559,21 @@ document.addEventListener('DOMContentLoaded', () => {
     bootIntro.addEventListener('click', dismissIntro);
     setTimeout(dismissIntro, 1950);
   }
-  if (window.lucide) window.lucide.createIcons();
-  initSciFiVisuals();
-  updateUiLabels();
-  renderMessages();
-  renderHabits();
-  renderLogs();
-  renderLearnings();
-  populateVoiceDropdown();
-  startMicAndSpeech();
-  if (typeof isCloudSyncConfigured === 'function' && isCloudSyncConfigured()) {
-    syncNow(true);
-  }
+  try { if (window.lucide) window.lucide.createIcons(); } catch (e) { console.error('[init lucide]', e); }
+  try { applyHeaderLayout(state.headerLayout || 'compact'); } catch (e) { console.error('[init layout]', e); }
+  try { initSciFiVisuals(); } catch (e) { console.error('[init 3d]', e); }
+  try { updateUiLabels(); } catch (e) { console.error('[init labels]', e); }
+  try { renderMessages(); } catch (e) { console.error('[init msgs]', e); }
+  try { renderHabits(); } catch (e) { console.error('[init habits]', e); }
+  try { renderLogs(); } catch (e) { console.error('[init logs]', e); }
+  try { renderLearnings(); } catch (e) { console.error('[init learnings]', e); }
+  try { populateVoiceDropdown(); } catch (e) { console.error('[init voices]', e); }
+  try { startMicAndSpeech(); } catch (e) { console.error('[init mic]', e); }
+  try {
+    if (typeof isCloudSyncConfigured === 'function' && isCloudSyncConfigured()) {
+      syncNow(true);
+    }
+  } catch (e) { console.error('[init sync]', e); }
 
   if (typeof window.speechSynthesis !== 'undefined' && 'onvoiceschanged' in window.speechSynthesis) {
     window.speechSynthesis.onvoiceschanged = populateVoiceDropdown;
@@ -1940,8 +1968,46 @@ document.addEventListener('DOMContentLoaded', () => {
   const btnBargainCounterSend = document.getElementById('btnBargainCounterSend');
   const bargainCounterInput = document.getElementById('bargainCounterInput');
 
+  const btnHeaderTools = document.getElementById('btnHeaderTools');
+  const headerToolsMenu = document.getElementById('headerToolsMenu');
+  if (btnHeaderTools && headerToolsMenu) {
+    document.addEventListener('click', (e) => {
+      if (!headerToolsMenu.classList.contains('hidden') && !e.target.closest('#headerToolsMenu') && !e.target.closest('#btnHeaderTools')) {
+        closeHeaderToolsMenu();
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeHeaderToolsMenu();
+    });
+  }
+  const btnHeaderMemoryShortcut = document.getElementById('btnHeaderMemoryShortcut');
+  if (btnHeaderMemoryShortcut) {
+    btnHeaderMemoryShortcut.addEventListener('click', () => {
+      const mBtn = document.getElementById('btnOpenMemory');
+      if (mBtn) mBtn.click();
+    });
+  }
+  document.querySelectorAll('[data-quick-tool]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const act = btn.getAttribute('data-quick-tool');
+      if (act === 'bargain') {
+        setBargainMode(!isBargainMode);
+      } else if (act === 'reader') {
+        const el = document.getElementById('btnOpenReader');
+        if (el) el.click();
+      } else if (act === 'brief') {
+        const el = document.getElementById('btnMorningBrief');
+        if (el) el.click();
+      } else if (act === 'camera') {
+        const el = document.getElementById('cameraFileInput');
+        if (el) el.click();
+      }
+    });
+  });
+
   if (btnBargain) {
     btnBargain.addEventListener('click', () => {
+      closeHeaderToolsMenu();
       setBargainMode(!isBargainMode);
     });
   }
@@ -2068,6 +2134,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (btnOpenReader && readerModal) {
     btnOpenReader.addEventListener('click', () => {
+      closeHeaderToolsMenu();
       const rs = getReaderState();
       if (inpReaderTitle) inpReaderTitle.value = rs.title || '';
       if (inpReaderText) inpReaderText.value = rs.text || '';
@@ -2156,6 +2223,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   if (btnMorningBrief) {
     btnMorningBrief.addEventListener('click', () => {
+      closeHeaderToolsMenu();
       if (typeof unlockAudioPlayback === 'function') unlockAudioPlayback();
       handleSpokenInput('Chào buổi sáng');
     });
@@ -2200,7 +2268,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const sidebar = document.getElementById('memorySidebar');
   const backdrop = document.getElementById('memoryBackdrop');
   const closeMem = () => { sidebar.classList.add('translate-x-full'); backdrop.classList.add('hidden'); };
-  document.getElementById('btnOpenMemory').addEventListener('click', () => {
+  document.getElementById('btnOpenMemory')?.addEventListener('click', () => {
+    closeHeaderToolsMenu();
     sidebar.classList.remove('translate-x-full');
     backdrop.classList.remove('hidden');
   });
@@ -2499,7 +2568,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  document.getElementById('btnOpenSettings').addEventListener('click', () => {
+  document.getElementById('btnOpenSettings')?.addEventListener('click', () => {
+    closeHeaderToolsMenu();
     switchSettingsTab('voice');
     populateVoiceDropdown();
     inpAi.value = state.aiName;
@@ -2714,6 +2784,16 @@ document.addEventListener('DOMContentLoaded', () => {
       showToast('Chuỗi cấu hình JSON không hợp lệ.');
     }
   });
+  const selHeaderLayoutLive = document.getElementById('selectHeaderLayout');
+  if (selHeaderLayoutLive) {
+    selHeaderLayoutLive.addEventListener('change', () => {
+      state.headerLayout = selHeaderLayoutLive.value === 'tray' ? 'tray' : 'compact';
+      applyHeaderLayout(state.headerLayout);
+      saveState();
+      showToast(state.headerLayout === 'tray' ? 'Đã chuyển sang khay đáy (tiện 1 tay).' : 'Đã chuyển sang menu gọn ở trên.');
+    });
+  }
+
   document.getElementById('btnSaveSettings').addEventListener('click', () => {
     state.aiName = inpAi.value.trim() || 'An';
     state.userName = inpUser.value.trim() || 'Bạn';
