@@ -1,4 +1,4 @@
-<!-- @version v2026.12.20-story-studio | @updated 2026-12-20 15:23+07 -->
+<!-- @version v2026.12.20-bargain-ui | @updated 2026-12-20 21:01+07 -->
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -9,16 +9,16 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="An AI" />
   <meta name="theme-color" content="#030712" />
-  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261220m" />
-  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261220m" />
-  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261220m" />
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261220m" />
+  <link rel="shortcut icon" type="image/png" href="assets/icon-192.png?v=20261220o" />
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=20261220o" />
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png?v=20261220o" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icon-180.png?v=20261220o" />
   <link rel="manifest" href="manifest.webmanifest" />
   <title>An - Trợ Lý Siêu Máy Tính Giọng Nói</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link rel="stylesheet" href="css/style.css?v=20261220m" />
+  <link rel="stylesheet" href="css/style.css?v=20261220o" />
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden select-none">
 
@@ -50,6 +50,14 @@
     </button>
 
     <div class="flex items-center gap-2 shrink-0">
+      <button
+        id="btnBargainMode"
+        type="button"
+        title="Bật/tắt chế độ mặc cả (kết hợp Camera)"
+        class="p-2 rounded-xl border border-amber-500/30 bg-slate-900/80 text-amber-300/85 hover:text-amber-200 hover:border-amber-400/60 transition"
+      >
+        <i data-lucide="tag" class="w-4 h-4"></i>
+      </button>
       <button
         id="btnOpenReader"
         type="button"
@@ -1038,16 +1046,150 @@
     </div>
   </div>
 
+  <!-- Dedicated Bargain Mode Modal (Matches approved 2-screen amber/emerald mockup) -->
+  <div id="bargainModal" class="hidden fixed inset-0 z-50 bg-[#060a13]/95 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+    <div class="w-full max-w-md max-h-[92dvh] flex flex-col rounded-3xl border border-amber-400/40 bg-[#060a13] shadow-[0_0_40px_rgba(245,158,11,0.14)] overflow-hidden">
+      <!-- Header -->
+      <div class="px-4 py-3 border-b border-amber-500/20 flex items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <button id="btnBargainBack" type="button" title="Quay lại nhập giá" class="hidden p-1 rounded-lg text-amber-200/85 hover:text-amber-100 hover:bg-amber-500/15 transition">
+            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+          </button>
+          <i data-lucide="tag" class="w-4 h-4 text-amber-400 shrink-0"></i>
+          <h2 class="text-sm font-bold text-amber-100 truncate">Chế độ mặc cả</h2>
+        </div>
+        <button id="btnBargainClose" type="button" title="Đóng chế độ mặc cả" class="p-1 rounded-lg text-slate-400 hover:text-amber-200 transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Screen 1: Chụp & Nhập giá -->
+      <div id="bargainInputScreen" class="p-4 space-y-3.5 overflow-y-auto sci-scroll flex-1">
+        <!-- Camera Viewfinder Preview Card -->
+        <label for="bargainFileInput" id="bargainPhotoCard" class="relative block w-full aspect-[4/3] rounded-2xl border border-amber-400/35 bg-slate-950/90 overflow-hidden cursor-pointer group">
+          <img id="bargainPhotoPreview" src="" alt="Ảnh món đồ" class="hidden w-full h-full object-cover" />
+          <div id="bargainPhotoPlaceholder" class="absolute inset-0 flex flex-col items-center justify-center gap-2 text-amber-200/75 p-4 text-center">
+            <div class="w-12 h-12 rounded-2xl border border-amber-400/35 bg-amber-500/10 flex items-center justify-center group-hover:bg-amber-500/20 transition">
+              <i data-lucide="camera" class="w-6 h-6 text-amber-300"></i>
+            </div>
+            <span class="text-xs font-semibold text-amber-100">Chạm để chụp món đồ / tem giá</span>
+            <span class="text-[10px] text-slate-400">AI tự nhận diện món hàng &amp; ước lượng giá thị trường</span>
+          </div>
+          <!-- Viewfinder Corner Brackets -->
+          <span class="pointer-events-none absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-amber-300/70 rounded-tl-lg"></span>
+          <span class="pointer-events-none absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-amber-300/70 rounded-tr-lg"></span>
+          <span class="pointer-events-none absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-amber-300/70 rounded-bl-lg"></span>
+          <span class="pointer-events-none absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-amber-300/70 rounded-br-lg"></span>
+          <!-- Floating Detection Badge -->
+          <div id="bargainDetectBadge" class="hidden absolute top-3 left-1/2 -translate-x-1/2 max-w-[88%] px-3 py-1.5 rounded-xl bg-slate-950/85 border border-amber-400/40 backdrop-blur-sm text-center">
+            <div id="bargainDetectText" class="text-[10px] font-semibold text-amber-100 truncate">Đã sẵn sàng phân tích</div>
+          </div>
+        </label>
+        <input id="bargainFileInput" type="file" accept="image/*" class="sr-only" />
+
+        <!-- Price Input Card -->
+        <div class="space-y-1.5">
+          <label for="bargainPriceInput" class="text-[11px] font-medium text-slate-300">Giá người bán hét:</label>
+          <div class="flex items-center gap-2 rounded-2xl border border-amber-400/35 bg-slate-900/80 px-3.5 py-2.5">
+            <input id="bargainPriceInput" type="text" inputmode="numeric" placeholder="450.000đ" class="flex-1 min-w-0 bg-transparent text-xl font-bold text-white placeholder:text-slate-500 focus:outline-none" />
+            <span class="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300 shrink-0">VND</span>
+          </div>
+          <input id="bargainItemInput" type="text" placeholder="Tên món đồ (tùy chọn, vd: Áo khoác kaki)" class="w-full rounded-xl border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/50" />
+        </div>
+
+        <!-- Style Selector Pills -->
+        <div class="space-y-1.5">
+          <div class="text-[11px] font-medium text-slate-300">Phong cách mặc cả:</div>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" data-bargain-style="polite" class="bargain-style-pill py-2 px-2 rounded-full border border-slate-700 bg-slate-900/80 text-[11px] font-semibold text-slate-300 hover:border-amber-400/50 transition">Nhẹ nhàng</button>
+            <button type="button" data-bargain-style="friendly" class="bargain-style-pill py-2 px-2 rounded-full border border-amber-400/80 bg-amber-500/20 text-[11px] font-bold text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.28)] transition">Vui vẻ</button>
+            <button type="button" data-bargain-style="firm" class="bargain-style-pill py-2 px-2 rounded-full border border-slate-700 bg-slate-900/80 text-[11px] font-semibold text-slate-300 hover:border-amber-400/50 transition">Dứt khoát</button>
+          </div>
+        </div>
+
+        <!-- Primary Amber CTA -->
+        <button id="btnBargainAnalyze" type="button" class="w-full py-3 px-4 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-sm font-extrabold transition flex items-center justify-center gap-2 shadow-[0_0_24px_rgba(245,158,11,0.35)]">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span id="bargainAnalyzeLabel">Phân tích &amp; mặc cả</span>
+        </button>
+      </div>
+
+      <!-- Screen 2: Kết quả & Mặc cả tiếp -->
+      <div id="bargainResultScreen" class="hidden flex flex-col flex-1 min-h-0">
+        <div class="p-4 space-y-3 overflow-y-auto sci-scroll flex-1">
+          <!-- Amber Price Comparison Card -->
+          <div class="rounded-2xl border border-amber-400/60 bg-slate-950/90 p-3.5 space-y-2.5 shadow-[0_0_24px_rgba(245,158,11,0.16)]">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                <i data-lucide="trending-down" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span>Phân tích giá &amp; Gợi ý</span>
+              </div>
+              <span id="bargainResultItemName" class="text-[10px] font-medium text-amber-300/80 truncate max-w-[45%]"></span>
+            </div>
+
+            <div class="flex items-center justify-between rounded-xl bg-slate-900/85 border border-slate-700/70 px-3 py-2">
+              <span class="text-[11px] text-slate-300">Giá thị trường:</span>
+              <span id="bargainMarketPrice" class="text-xs font-bold text-white">--</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-emerald-950/45 border border-emerald-400/45 px-3 py-2">
+              <span class="text-[11px] text-emerald-200 font-medium">Nên trả mở màn:</span>
+              <span id="bargainOpenOffer" class="text-sm font-extrabold text-emerald-300">--</span>
+            </div>
+            <div class="flex items-center justify-between rounded-xl bg-amber-950/40 border border-amber-400/45 px-3 py-2">
+              <span class="text-[11px] text-amber-200 font-medium">Chốt tối đa:</span>
+              <span id="bargainMaxPrice" class="text-sm font-extrabold text-amber-300">--</span>
+            </div>
+            <p id="bargainAdviceLine" class="text-[11px] text-slate-300 leading-snug pt-0.5"></p>
+          </div>
+
+          <!-- Sample Quote Card -->
+          <div class="rounded-2xl border border-slate-700/80 bg-slate-900/75 p-3.5 space-y-2.5">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-slate-100">
+              <i data-lucide="message-circle" class="w-3.5 h-3.5 text-amber-300"></i>
+              <span>Câu nói mặc cả mẫu</span>
+            </div>
+            <p id="bargainSampleQuote" class="text-xs leading-relaxed text-slate-200"></p>
+            <div class="flex items-center gap-2 pt-0.5">
+              <button id="btnBargainCopy" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-600/70 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 transition flex items-center gap-1.5">
+                <i data-lucide="copy" class="w-3 h-3"></i>
+                <span>Sao chép</span>
+              </button>
+              <button id="btnBargainSpeak" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-amber-400/40 text-[11px] font-semibold text-amber-200 hover:bg-amber-950/50 transition flex items-center gap-1.5">
+                <i data-lucide="volume-2" class="w-3 h-3"></i>
+                <span>Đọc to</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Counter-Offer Row -->
+        <div class="px-4 py-3 border-t border-amber-500/20 bg-slate-950/95 space-y-2 shrink-0">
+          <div class="flex items-center gap-1.5 overflow-x-auto sci-scroll">
+            <button type="button" data-bargain-quick="Người bán không chịu bớt, nên làm gì?" class="bargain-quick-chip shrink-0 px-2.5 py-1 rounded-full border border-slate-700 bg-slate-900 text-[10px] font-medium text-slate-300 hover:border-amber-400/50 hover:text-amber-200 transition">Không bớt</button>
+            <button type="button" data-bargain-quick="Người bán chỉ bớt chút ít, vẫn cao hơn giá tối đa." class="bargain-quick-chip shrink-0 px-2.5 py-1 rounded-full border border-slate-700 bg-slate-900 text-[10px] font-medium text-slate-300 hover:border-amber-400/50 hover:text-amber-200 transition">Vẫn cao</button>
+            <button type="button" data-bargain-quick="Nếu chốt luôn giá này thì nói sao cho khéo?" class="bargain-quick-chip shrink-0 px-2.5 py-1 rounded-full border border-emerald-500/35 bg-emerald-950/35 text-[10px] font-medium text-emerald-200 hover:border-emerald-400/70 transition">Chốt mua</button>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="bargainCounterInput" type="text" placeholder="Người bán bảo bao nhiêu?..." class="flex-1 min-w-0 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400/60" />
+            <button id="btnBargainCounterSend" type="button" title="Tính bước mặc cả tiếp theo" class="p-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 transition shrink-0">
+              <i data-lucide="send" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast -->
   <div id="toastBox" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-slate-900 border border-cyan-400/40 text-cyan-100 text-xs font-medium px-4 py-2 rounded-full shadow-lg">
     <span id="toastText"></span>
   </div>
 
-  <script defer src="js/config.js?v=20261220m"></script>
-  <script defer src="js/sync.js?v=20261220m"></script>
-  <script defer src="js/visuals-3d.js?v=20261220m"></script>
-  <script defer src="js/audio-speech.js?v=20261220m"></script>
-  <script defer src="js/ai-services.js?v=20261220m"></script>
-  <script defer src="js/app.js?v=20261220m"></script>
+  <script defer src="js/config.js?v=20261220o"></script>
+  <script defer src="js/sync.js?v=20261220o"></script>
+  <script defer src="js/visuals-3d.js?v=20261220o"></script>
+  <script defer src="js/audio-speech.js?v=20261220o"></script>
+  <script defer src="js/ai-services.js?v=20261220o"></script>
+  <script defer src="js/app.js?v=20261220o"></script>
 </body>
 </html>
